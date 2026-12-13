@@ -69,7 +69,9 @@ const num = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigit
 const money = n => S.settings.currency ? `${num(n)} ${S.settings.currency}` : num(n);
 const sum = rows => rows.reduce((a, o) => a + (Number(o.amount) || 0), 0);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ROLE = { owner: 'المالك', admin: 'إدارة', driver: 'موظف توصيل' };
+const DEV_NAME = 'Ali Baroud';
+const credit = () => `<p dir="ltr" style="text-align:center;color:var(--mute);font-size:13px;margin:28px 0 6px">© 2026 <b>${esc(DEV_NAME)}</b>. All rights reserved.</p>`;
+const ROLE = { owner: 'المطوّر', admin: 'إدارة', driver: 'موظف توصيل' };
 const PERMS = [
   ['reports', 'عرض التقارير والمبيعات'],
   ['orders', 'عرض جميع الفواتير وصورها'],
@@ -168,7 +170,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.inst
 
 /* ---------------- auth screens ---------------- */
 const splash = () => `<div class="splash"><div><img src="logo.png" alt="${esc(SHOP)}"><div class="spin"></div></div></div>`;
-const authWrap = inner => `<div class="auth"><img class="logo" src="logo.png" alt="${esc(SHOP)}">${inner}</div>`;
+const authWrap = inner => `<div class="auth"><img class="logo" src="logo.png" alt="${esc(SHOP)}">${inner}<div style="margin-top:auto">${credit()}</div></div>`;
 
 function renderNotConfigured() {
   $app.innerHTML = authWrap(`<form><h1>التطبيق غير مرتبط بعد</h1>
@@ -216,7 +218,7 @@ function renderLogin() {
 
 function renderSetup() {
   $app.innerHTML = authWrap(`<form id="fSetup" novalidate>
-    <h1>مرحباً بك</h1><p class="lead">هذا هو التشغيل الأول للتطبيق. أنشئ حساب المالك، وهو الحساب الذي يملك جميع الصلاحيات.</p>
+    <h1>مرحباً بك</h1><p class="lead">هذا هو التشغيل الأول للتطبيق. أنشئ الحساب الرئيسي، وهو الحساب الذي يملك جميع الصلاحيات.</p>
     <label class="f"><span>الاسم</span><input class="in" id="sN" required></label>
     <label class="f"><span>اسم المستخدم (بأحرف إنجليزية)</span><input class="in ltr" id="sU" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="admin" required></label>
     ${pwField('sP', 'كلمة المرور', 'new-password')}
@@ -226,7 +228,7 @@ function renderSetup() {
       <label class="f"><span>مفتاح الدولة</span><input class="in ltr" id="sCC" inputmode="numeric" value="964"></label>
     </div>
     <div class="err" id="sErr" role="alert"></div>
-    <button class="btn full" id="sBtn">إنشاء حساب المالك</button></form>`);
+    <button class="btn full" id="sBtn">إنشاء الحساب الرئيسي</button></form>`);
   const f = document.getElementById('fSetup'); bindEyes(f);
   f.onsubmit = async e => {
     e.preventDefault();
@@ -249,7 +251,7 @@ function renderSetup() {
       S.bootstrapping = false;
       onAuth(cred.user);
     } catch (x) {
-      err.textContent = errMsg(x); b.disabled = false; b.textContent = 'إنشاء حساب المالك';
+      err.textContent = errMsg(x); b.disabled = false; b.textContent = 'إنشاء الحساب الرئيسي';
       const cu = auth.currentUser;
       if (cu) { toast(errMsg(x), 'bad'); await deleteUser(cu).catch(() => signOut(auth).catch(() => {})); }
       S.bootstrapping = false;
@@ -375,7 +377,7 @@ function openMenu() {
   items.push(['account', 'user', 'حسابي وكلمة المرور']);
   if (!isStandalone()) items.push(['install', 'install', 'تثبيت التطبيق على الشاشة']);
   items.push(['logout', 'logout', 'تسجيل الخروج']);
-  const s = sheet(`${sheetHead('القائمة')}<div class="menu">${items.map(i => `<button data-m="${i[0]}">${ic(i[1])}${esc(i[2])}</button>`).join('')}</div>`);
+  const s = sheet(`${sheetHead('القائمة')}<div class="menu">${items.map(i => `<button data-m="${i[0]}">${ic(i[1])}${esc(i[2])}</button>`).join('')}</div>${credit()}`);
   s.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-m]'); if (!b) return;
     s.close();
@@ -1082,7 +1084,7 @@ VIEWS.account = v => {
     <form class="card" id="fPw" novalidate><h3 style="font-size:17px;margin-bottom:12px">${ic('lock')} تغيير كلمة المرور</h3>
       ${pwField('pOld', 'كلمة المرور الحالية')}${pwField('pNew', 'كلمة المرور الجديدة', 'new-password')}${pwField('pNew2', 'تأكيد كلمة المرور الجديدة', 'new-password')}
       <div class="err" id="pErr" role="alert"></div><button class="btn full">تغيير كلمة المرور</button></form>
-    <button class="btn line full" id="aOut">${ic('logout')} تسجيل الخروج</button>`;
+    <button class="btn line full" id="aOut">${ic('logout')} تسجيل الخروج</button>${credit()}`;
   v.querySelector('#aInst')?.addEventListener('click', installHelp);
   v.querySelector('#aOut').onclick = async () => { if (await ask('هل تريد تسجيل الخروج؟', 'تسجيل الخروج')) signOut(auth); };
   const f = v.querySelector('#fPw'); bindEyes(f);
@@ -1175,7 +1177,7 @@ function userSheet(u, v) {
       <button class="btn line" data-a="edit">${ic('edit')} تعديل</button></div>
       <div class="actions"><button class="btn line" data-a="del" style="color:var(--red)">${ic('trash')} حذف الحساب</button></div>
       <p class="mute" style="font-size:13px;margin-top:12px">في حال نسيان كلمة المرور: احذف الحساب وأنشئ حساباً جديداً باسم مستخدم مختلف، وتبقى الفواتير السابقة محفوظة في التقارير.</p>`
-      : (u.role === 'owner' ? '<p class="mute">هذا حساب المالك، ولا يمكن لأحد غيرك تعديله.</p>' : '<p class="mute">لا تملك صلاحية تعديل هذا الحساب.</p>')}`);
+      : (u.role === 'owner' ? '<p class="mute">هذا الحساب الرئيسي، ولا يمكن لأحد غيرك تعديله.</p>' : '<p class="mute">لا تملك صلاحية تعديل هذا الحساب.</p>')}`);
   s.el.addEventListener('click', async e => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     try {

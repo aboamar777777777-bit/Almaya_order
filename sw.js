@@ -1,5 +1,5 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف
-const CACHE = 'almaya-v1';
+const CACHE = 'almaya-v2';
 const SHELL = ['./', 'index.html', 'app.js', 'config.js', 'firebase.js', 'manifest.json',
   'logo.png', 'mark.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 
@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
     })));
   } else {
     // باقي الملفات: من النت أولاً عشان التحديثات توصل
-    e.respondWith(fetch(e.request).then(res => {
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {
       const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res;
     }).catch(() => caches.match(e.request).then(hit => hit || caches.match('index.html'))));
   }
