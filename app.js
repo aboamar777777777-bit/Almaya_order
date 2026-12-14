@@ -1,13 +1,13 @@
-// AL-MAYA Delivery — نظام إدارة فواتير التوصيل
+// AL-MAYA Delivery — نظام إدارة طلبات التوصيل · Powered by ALBARO Software
 import {
   initializeApp, getAuth, initializeAuth, inMemoryPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged,
   updatePassword, reauthenticateWithCredential, EmailAuthProvider, deleteUser,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit,
-  onSnapshot, writeBatch, serverTimestamp, increment, Timestamp,
-  getAggregateFromServer, getCountFromServer, count as fcount, sum as fsum
-} from './firebase.js';
+  onSnapshot, writeBatch, serverTimestamp, increment, Timestamp, deleteField,
+  getAggregateFromServer, getCountFromServer, count as fcount, sum as fsum, getDocsFromCache
+} from './firebase-sdk-13.js';
 
 const CFG = window.APP_CONFIG || {};
 const SHOP = CFG.shopName || 'AL-MAYA Hyper Market';
@@ -22,6 +22,7 @@ const ICONS = {
   chat: '<path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.5z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4 3.8-6 8-6s7.4 2 8 6"/>',
+  userPlus: '<circle cx="10" cy="8" r="4"/><path d="M3 21c.6-4 3.6-6 7-6 1.4 0 2.7.3 3.8.9M18 14v6M15 17h6"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   camera: '<path d="M3 8.5h4l1.8-3h6.4l1.8 3h4V19H3z"/><circle cx="12" cy="13" r="3.5"/>',
   phone: '<path d="M6.6 3.5h3l1.5 4.2-2 1.3a11 11 0 0 0 5.9 5.9l1.3-2 4.2 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/>',
@@ -29,6 +30,7 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   send: '<path d="M21 3 10 14"/><path d="M21 3l-6.5 18-4.5-7-7-4.5z"/>',
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 20V9M7 13.5l5-5 5 5M5 4h14"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
   sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 16l-4-4 4-4M5 12h11"/>',
@@ -37,10 +39,13 @@ const ICONS = {
   edit: '<path d="M4 20h4.5L19.5 9 15 4.5 4 15.5z"/><path d="M13 6.5l4.5 4.5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
-  alert: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   install: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/>',
-  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>'
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>',
+  truck: '<path d="M2.5 6h11v10h-11zM13.5 9.5h4l3 3.5V16h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+  note: '<path d="M5 3.5h10l4 4V20.5H5z"/><path d="M15 3.5v4h4M8.5 12h7M8.5 16h5"/>',
+  chevron: '<path d="M15 6l-6 6 6 6"/>',
+  wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8.6 19z"/><path d="M9 9.5c.2 2.4 2.6 4.8 5 5l1.3-1.3-1.8-1-.9.8c-.9-.4-1.7-1.2-2.1-2.1l.8-.9-1-1.8z"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,6 +58,7 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-
 const monthKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
 const WDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const WSHORT = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 const DAY = 864e5;
 const toDate = t => (t && t.toDate) ? t.toDate() : (t instanceof Date ? t : null);
 const tsOf = o => toDate(o.createdAt) || toDate(o.localAt) || new Date();
@@ -61,37 +67,47 @@ const fmtDate = d => d ? `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`
 const keyToDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d || 1); };
 const fmtDayLong = k => { const d = keyToDate(k); return `${WDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const fmtMonth = k => { const d = keyToDate(k); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
+const fmtShort = d => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const daysAgo = d => Math.round((sod(new Date()) - sod(d)) / DAY);
 const dayWord = n => n === 1 ? 'يوم' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوم`;
 const relDay = d => { const n = daysAgo(d); return n <= 0 ? 'اليوم' : n === 1 ? 'أمس' : `قبل ${dayWord(n)}`; };
 const num = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const money = n => S.settings.currency ? `${num(n)} ${S.settings.currency}` : num(n);
+const compact = n => { n = Number(n) || 0; if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '')} مليون`; if (Math.abs(n) >= 1e4) return `${Math.round(n / 1e3)} ألف`; return num(n); };
 const sum = rows => rows.reduce((a, o) => a + (Number(o.amount) || 0), 0);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const DEV_NAME = 'Ali Baroud';
-const credit = () => `<p dir="ltr" style="text-align:center;color:var(--mute);font-size:13px;margin:28px 0 6px">© 2026 <b>${esc(DEV_NAME)}</b>. All rights reserved.</p>`;
-const ROLE = { owner: 'المطوّر', admin: 'إدارة', driver: 'موظف توصيل' };
+const greet = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير' : 'مساء الخير'; };
+const ROLE = { owner: 'المطوّر', admin: 'إدارة', driver: 'مجهّز' };
 const PERMS = [
   ['reports', 'عرض التقارير والمبيعات'],
   ['orders', 'عرض جميع الفواتير وصورها'],
-  ['customers', 'عرض الزبائن والمتأخرين'],
+  ['customers', 'عرض مبالغ الزبائن وتقييمهم'],
+  ['importExport', 'استيراد وتصدير الزبائن (Excel)'],
   ['editOrders', 'تعديل الفواتير وحذفها'],
-  ['users', 'إضافة حسابات الموظفين وتجميدها'],
+  ['users', 'إضافة حسابات المجهّزين وتجميدها'],
   ['chatMod', 'حذف الرسائل من المحادثة']
 ];
-const DEFAULTS = { currency: 'د.ع', countryCode: '964', overdueFactor: 1.5, singleDays: 30, requirePhoto: true };
+const LEVELS = { 1: ['ممتاز', 'lv1'], 2: ['جيد', 'lv2'], 3: ['متوسط', 'lv3'], 4: ['ضعيف', 'lv4'], 5: ['ضعيف جداً', 'lv5'] };
+const levelTag = (lv, cnt) => cnt === 0 ? '<span class="lv lv0">لم يطلب بعد</span>' : LEVELS[lv] ? `<span class="lv ${LEVELS[lv][1]}">${LEVELS[lv][0]}</span>` : '<span class="lv lv0">جديد</span>';
+const DEFAULTS = { currency: 'د.ع', countryCode: '964', overdueFactor: 1.5, singleDays: 30, requirePhoto: true, requireCourier: true, couriers: [] };
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const DEV_NAME = 'Ali Baroud';
+const CREDIT = `© 2026 ALBARO Software / ${DEV_NAME}. All rights reserved.`;
+const creditHTML = () => `<p class="credit" dir="ltr">© 2026 <b>ALBARO Software</b> / ${esc(DEV_NAME)}. All rights reserved.</p>`;
+const poweredChip = (full = false) => `<span class="powered" dir="ltr"><img src="albaro.png" alt="ALBARO"><span>Powered by <b>ALBARO</b>${full ? ' Software' : ''}</span></span>`;
 
 const S = {
   user: null, profile: null, settings: { ...DEFAULTS }, tab: null, shellKey: null,
   unsubs: [], unsubProfile: null, messages: [], myToday: [], allToday: null,
   users: {}, usersAt: 0, customers: null, customersAt: 0, draftPhoto: null, cust: null,
-  mineMode: 'today', repMode: 'day', custMode: 'late', installEvt: null, refresh: null
+  mineMode: 'today', repMode: 'day', custMode: 'late', custLevel: 0, installEvt: null, refresh: null, agg: null
 };
-const can = p => !!S.profile && (S.profile.role === 'owner' || (S.profile.role === 'admin' && !!(S.profile.perms || {})[p]));
+const can = p => !!S.profile && (S.profile.role === 'owner' || (['admin', 'driver'].includes(S.profile.role) && !!(S.profile.perms || {})[p]));
 const isOwner = () => S.profile?.role === 'owner';
+const isStaffAdmin = () => S.profile && S.profile.role !== 'driver';
 const driverName = o => S.users[o.driverUid]?.name || o.driverName || '—';
 const waLink = (phone, text) => {
   let p = normPhone(phone); const cc = normPhone(S.settings.countryCode);
@@ -148,7 +164,7 @@ function bindEyes(root) {
     const i = root.querySelector('#' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password';
   });
 }
-
+const secH = (title, action = '') => `<div class="sec-h"><h3>${esc(title)}</h3>${action}</div>`;
 /* ---------------- firebase ---------------- */
 const configured = !!(CFG.firebase && CFG.firebase.apiKey && !String(CFG.firebase.apiKey).startsWith('PASTE'));
 let fbApp, auth, db, creatorAuth;
@@ -170,7 +186,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.inst
 
 /* ---------------- auth screens ---------------- */
 const splash = () => `<div class="splash"><div><img src="logo.png" alt="${esc(SHOP)}"><div class="spin"></div></div></div>`;
-const authWrap = inner => `<div class="auth"><img class="logo" src="logo.png" alt="${esc(SHOP)}">${inner}<div style="margin-top:auto">${credit()}</div></div>`;
+const authWrap = inner => `<div class="auth"><div class="auth-top">${poweredChip(true)}</div><img class="logo" src="logo.png" alt="${esc(SHOP)}">${inner}<div class="auth-foot">${creditHTML()}</div></div>`;
 
 function renderNotConfigured() {
   $app.innerHTML = authWrap(`<form><h1>التطبيق غير مرتبط بعد</h1>
@@ -203,7 +219,8 @@ function renderLogin() {
     <label class="f"><span>اسم المستخدم</span><input class="in ltr" id="lU" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
     ${pwField('lP', 'كلمة المرور')}
     <div class="err" id="lErr" role="alert"></div>
-    <button class="btn full" id="lBtn">دخول</button></form>`);
+    <button class="btn full" id="lBtn">دخول</button>
+    <p class="mute" style="text-align:center;font-size:13px;margin:14px 0 0">نسيت كلمة المرور؟ تواصل مع الإدارة</p></form>`);
   const f = document.getElementById('fLogin'); bindEyes(f);
   f.onsubmit = async e => {
     e.preventDefault();
@@ -333,34 +350,46 @@ async function loadUsers(force) {
   return S.users;
 }
 
+
+
 /* ---------------- shell ---------------- */
-function tabsFor() {
+const TAB_INFO = {
+  home: ['الرئيسية', 'home'], new: ['فاتورة', 'plus'], mine: ['فواتيري', 'receipt'], orders: ['الفواتير', 'receipt'],
+  reports: ['التقارير', 'chart'], customers: ['الزبائن', 'users'], chat: ['المحادثة', 'chat'], account: ['حسابي', 'user']
+};
+function tabCandidates() {
   const T = [];
+  const viewAll = can('reports') || can('orders');
   if (S.profile.role === 'driver') {
-    T.push(['new', 'فاتورة', 'plus'], ['mine', 'فواتيري', 'receipt'], ['chat', 'المحادثة', 'chat'], ['account', 'حسابي', 'user']);
+    T.push('new', 'mine', 'customers', 'chat');
+    if (viewAll) T.push('home');
+    if (can('orders')) T.push('orders');
+    if (can('reports')) T.push('reports');
+    T.push('account');
   } else {
-    if (can('reports') || can('orders')) T.push(['home', 'الرئيسية', 'home']);
-    if (can('orders')) T.push(['orders', 'الفواتير', 'receipt']);
-    if (can('reports')) T.push(['reports', 'التقارير', 'chart']);
-    if (can('customers')) T.push(['customers', 'الزبائن', 'users']);
-    if (T.length < 2) T.unshift(['new', 'فاتورة', 'plus']);
-    T.push(['chat', 'المحادثة', 'chat']);
+    if (viewAll) T.push('home');
+    if (can('orders')) T.push('orders');
+    if (can('reports')) T.push('reports');
+    T.push('customers', 'chat', 'new', 'mine', 'account');
   }
   return T;
 }
+const navTabs = () => tabCandidates().slice(0, 5);
 
 function renderShell() {
-  const tabs = tabsFor();
+  const tabs = navTabs();
   $app.innerHTML = `
-  <header class="top"><img src="mark.png" alt=""><div class="who"><b>${esc(SHOP)}</b><small id="whoLine"></small></div>
+  <header class="top"><img class="mark" src="mark.png" alt=""><div class="who"><b dir="ltr">${esc(SHOP.split(' ')[0])}</b><small id="whoLine"></small></div>
+    ${poweredChip()}
     <button class="icon-btn" id="menuBtn" aria-label="القائمة">${ic('menu')}</button></header>
   <main id="view"></main>
-  <nav class="nav">${tabs.map(t => `<button data-tab="${t[0]}">${ic(t[2])}<span>${t[1]}</span>${t[0] === 'chat' ? '<i class="dot hide" id="chatDot"></i>' : ''}</button>`).join('')}</nav>`;
+  <footer class="app-foot" id="appFoot">${creditHTML()}</footer>
+  <nav class="nav">${tabs.map(t => `<button data-tab="${t}"><span class="pill">${ic(TAB_INFO[t][1])}</span><span>${TAB_INFO[t][0]}</span>${t === 'chat' ? '<i class="dot hide" id="chatDot"></i>' : ''}</button>`).join('')}</nav>`;
   updateTop();
   document.querySelector('.nav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
   document.getElementById('menuBtn').onclick = openMenu;
-  const keep = S.tab && (tabs.some(t => t[0] === S.tab) || ['users', 'settings', 'account', 'new', 'mine'].includes(S.tab));
-  go(keep ? S.tab : tabs[0][0]);
+  const all = tabCandidates().concat(['users', 'settings']);
+  go(S.tab && all.includes(S.tab) ? S.tab : tabs[0]);
   onMessages();
 }
 
@@ -370,14 +399,14 @@ function updateTop() {
 }
 
 function openMenu() {
-  const items = [];
-  if (S.profile.role !== 'driver') items.push(['new', 'plus', 'فاتورة جديدة'], ['mine', 'receipt', 'فواتيري']);
+  const inNav = navTabs();
+  const items = tabCandidates().filter(t => !inNav.includes(t) && t !== 'account').map(t => [t, TAB_INFO[t][1], t === 'new' ? 'فاتورة جديدة' : TAB_INFO[t][0]]);
   if (can('users')) items.push(['users', 'users', 'الموظفون والحسابات']);
   if (isOwner()) items.push(['settings', 'sliders', 'الإعدادات']);
   items.push(['account', 'user', 'حسابي وكلمة المرور']);
   if (!isStandalone()) items.push(['install', 'install', 'تثبيت التطبيق على الشاشة']);
   items.push(['logout', 'logout', 'تسجيل الخروج']);
-  const s = sheet(`${sheetHead('القائمة')}<div class="menu">${items.map(i => `<button data-m="${i[0]}">${ic(i[1])}${esc(i[2])}</button>`).join('')}</div>${credit()}`);
+  const s = sheet(`${sheetHead('القائمة')}<div class="menu">${items.map(i => `<button data-m="${i[0]}">${ic(i[1])}${esc(i[2])}</button>`).join('')}</div>${creditHTML()}`);
   s.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-m]'); if (!b) return;
     s.close();
@@ -399,6 +428,7 @@ const VIEWS = {};
 function renderTab(soft) {
   const v = document.getElementById('view'); if (!v || !S.profile) return;
   v.className = S.tab === 'chat' ? 'chatmode' : '';
+  document.getElementById('appFoot')?.classList.toggle('chatfoot', S.tab === 'chat');
   const y = window.scrollY;
   (VIEWS[S.tab] || VIEWS.account)(v, soft);
   if (soft) window.scrollTo(0, y);
@@ -432,32 +462,50 @@ async function compressImage(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-async function saveOrder({ phone, name, address, amount, note, img }) {
+const COURIER_KEY = 'almaya-couriers';
+function courierList() {
+  let local = []; try { local = JSON.parse(localStorage.getItem(COURIER_KEY) || '[]'); } catch (e) {}
+  return [...new Set([...(S.settings.couriers || []), ...local].map(x => String(x).trim()).filter(Boolean))];
+}
+function rememberCourier(name) {
+  if (!name) return;
+  try { const l = JSON.parse(localStorage.getItem(COURIER_KEY) || '[]').filter(x => x !== name); l.unshift(name); localStorage.setItem(COURIER_KEY, JSON.stringify(l.slice(0, 15))); } catch (e) {}
+}
+
+async function saveOrder({ phone, name, address, amount, note, courier, custNote, img }) {
   const uid = S.user.uid, now = new Date();
   const ref = doc(collection(db, 'orders'));
   const b = writeBatch(db);
   b.set(ref, {
-    driverUid: uid, driverName: S.profile.name, customerPhone: phone, customerName: name, address, amount, note,
+    driverUid: uid, driverName: S.profile.name, customerPhone: phone, customerName: name, address, amount, note, courier,
     hasPhoto: !!img, day: dayKey(now), month: monthKey(now), createdAt: serverTimestamp(), localAt: Timestamp.fromDate(now)
   });
   if (img) b.set(doc(db, 'photos', ref.id), { img, driverUid: uid, day: dayKey(now), createdAt: serverTimestamp() });
-  b.set(doc(db, 'customerStats', phone), { phone, name, count: increment(1), total: increment(amount), lastAt: serverTimestamp(), lastBy: uid }, { merge: true });
+  b.set(doc(db, 'customerStats', phone), { phone, name, count: increment(1), lastAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true });
+  b.set(doc(db, 'customerTotals', phone), { total: increment(amount), updatedAt: serverTimestamp() }, { merge: true });
   const commit = b.commit();
-  upsertCustomer(phone, name, address).catch(e => console.warn('customer', e));
+  upsertCustomer(phone, name, address, custNote).catch(e => console.warn('customer', e));
+  rememberCourier(courier);
   const r = await Promise.race([commit.then(() => 'ok'), sleep(7000).then(() => 'pending')]);
   if (r === 'pending') commit.catch(e => toast(`لم تُحفظ فاتورة ${name}: ${errMsg(e)}`, 'bad'));
+  S.customersAt = 0; S.agg = null;
   return r;
 }
 
-async function upsertCustomer(phone, name, address) {
+async function upsertCustomer(phone, name, address, custNote) {
   const ref = doc(db, 'customers', phone), uid = S.user.uid;
   let c = S.cust && S.cust.phone === phone && S.cust.exists !== null ? S.cust : null;
   if (!c) { try { const s = await getDoc(ref); c = { exists: s.exists(), data: s.data() }; } catch (e) { c = null; } }
   if (c && c.exists) {
-    const addr = address || c.data.address || '';
-    if (c.data.name !== name || (c.data.address || '') !== addr) await updateDoc(ref, { name, address: addr, updatedAt: serverTimestamp(), updatedBy: uid });
+    const d = c.data || {}, addr = address || d.address || '';
+    const upd = {};
+    if (d.name !== name) upd.name = name;
+    if ((d.address || '') !== addr) upd.address = addr;
+    if (custNote !== undefined && (d.note || '') !== custNote) upd.note = custNote;
+    if (!d.firstAt) upd.firstAt = serverTimestamp();
+    if (Object.keys(upd).length) await updateDoc(ref, { ...upd, updatedAt: serverTimestamp(), updatedBy: uid });
   } else {
-    await setDoc(ref, { phone, name, address, firstAt: serverTimestamp(), createdBy: uid }, { merge: !c });
+    await setDoc(ref, { phone, name, address, note: custNote || '', source: 'order', firstAt: serverTimestamp(), createdBy: uid, updatedAt: serverTimestamp() }, { merge: !c });
   }
 }
 
@@ -465,9 +513,10 @@ function orderItem(o, { driver = false, date = false } = {}) {
   const d = tsOf(o);
   const sub = [date ? fmtDate(d) + ' ' + fmtTime(d) : fmtTime(d)];
   if (driver) sub.push(esc(driverName(o)));
+  if (o.courier) sub.push(`${ic('truck')}${esc(o.courier)}`);
   return `<button class="item" data-oid="${esc(o.id)}"><span class="avatar">${ic('receipt')}</span>
     <span class="main"><span class="t">${esc(o.customerName || o.customerPhone)}</span>
-    <span class="s"><span class="ltr">${esc(sub[0])}</span>${sub[1] ? ' · ' + sub[1] : ''}${o._pending ? ' · <span class="tag warn">قيد الإرسال</span>' : ''}</span></span>
+    <span class="s"><span class="ltr">${esc(sub[0])}</span>${sub.slice(1).map(x => ' · ' + x).join('')}${o._pending ? ' · <span class="tag warn">قيد الإرسال</span>' : ''}</span></span>
     <span class="amt">${esc(money(o.amount))}</span></button>`;
 }
 
@@ -481,7 +530,7 @@ function bindOrderList(root, rows) {
 function contactButtons(phone, name) {
   const text = `مرحباً ${name || ''}، معك ${SHOP}. نودّ الاطمئنان عليك، ونحن جاهزون لخدمتك وتوصيل طلبك في أي وقت.`;
   return `<a class="btn sm line" href="tel:${esc(normPhone(phone))}">${ic('phone')} اتصال</a>
-    <a class="btn sm line" href="${esc(waLink(phone, text))}" target="_blank" rel="noopener">${ic('chat')} واتساب</a>`;
+    <a class="btn sm wa" href="${esc(waLink(phone, text))}" target="_blank" rel="noopener">${ic('wa')} واتساب</a>`;
 }
 
 function orderDetail(o) {
@@ -494,7 +543,8 @@ function orderDetail(o) {
       <dt>الهاتف</dt><dd class="ltr" style="text-align:start">${esc(o.customerPhone)}</dd>
       ${o.address ? `<dt>العنوان</dt><dd>${esc(o.address)}</dd>` : ''}
       <dt>القيمة</dt><dd>${esc(money(o.amount))}</dd>
-      <dt>الموظف</dt><dd>${esc(driverName(o))}</dd>
+      <dt>المجهّز</dt><dd>${esc(driverName(o))}</dd>
+      <dt>السوّاق</dt><dd>${esc(o.courier || '—')}</dd>
       <dt>الوقت</dt><dd><span class="ltr">${esc(fmtDate(d))} ${esc(fmtTime(d))}</span></dd>
       ${o.note ? `<dt>ملاحظة</dt><dd>${esc(o.note)}</dd>` : ''}
       ${o.editedAt ? `<dt>تعديل</dt><dd class="mute">عُدّلت من قبل الإدارة</dd>` : ''}
@@ -517,11 +567,17 @@ function orderDetail(o) {
       if (!(await ask('هل أنت متأكد من حذف هذه الفاتورة؟', 'حذف', `${o.customerName} · ${money(o.amount)}`))) return;
       try {
         const b = writeBatch(db); b.delete(doc(db, 'orders', o.id)); b.delete(doc(db, 'photos', o.id)); await b.commit();
-        updateDoc(doc(db, 'customerStats', o.customerPhone), { count: increment(-1), total: increment(-(Number(o.amount) || 0)) }).catch(() => {});
-        s.close(); toast('تم حذف الفاتورة', 'good'); S.refresh && S.refresh();
+        updateDoc(doc(db, 'customerStats', o.customerPhone), { count: increment(-1), updatedAt: serverTimestamp() }).catch(() => {});
+        updateDoc(doc(db, 'customerTotals', o.customerPhone), { total: increment(-(Number(o.amount) || 0)), updatedAt: serverTimestamp() }).catch(() => {});
+        s.close(); toast('تم حذف الفاتورة', 'good'); S.agg = null; S.refresh && S.refresh();
       } catch (x) { toast(errMsg(x), 'bad'); }
     }
   });
+}
+
+function courierInput(name, value = '') {
+  return `<input class="in" name="${name}" id="${name}" list="${name}List" autocomplete="off" value="${esc(value)}" placeholder="اختر أو اكتب اسم السوّاق">
+    <datalist id="${name}List">${courierList().map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>`;
 }
 
 function editOrder(o) {
@@ -529,6 +585,7 @@ function editOrder(o) {
     <label class="f"><span>اسم الزبون</span><input class="in" name="n" value="${esc(o.customerName)}"></label>
     <label class="f"><span>العنوان</span><input class="in" name="a" value="${esc(o.address)}"></label>
     <label class="f"><span>القيمة</span><input class="in ltr" name="m" inputmode="decimal" value="${esc(o.amount)}"></label>
+    <label class="f"><span>السوّاق</span>${courierInput('eC', o.courier || '')}</label>
     <label class="f"><span>ملاحظة</span><input class="in" name="t" value="${esc(o.note)}"></label>
     <div class="err" id="eErr"></div><button class="btn full">حفظ التعديل</button></form>`);
   const f = s.el.querySelector('#fE');
@@ -537,10 +594,10 @@ function editOrder(o) {
     const amount = parseAmount(f.m.value);
     if (!(amount >= 0)) return f.querySelector('#eErr').textContent = 'يرجى إدخال قيمة صحيحة';
     try {
-      await updateDoc(doc(db, 'orders', o.id), { customerName: f.n.value.trim(), address: f.a.value.trim(), amount, note: f.t.value.trim(), editedAt: serverTimestamp(), editedBy: S.user.uid });
+      await updateDoc(doc(db, 'orders', o.id), { customerName: f.n.value.trim(), address: f.a.value.trim(), amount, courier: f.eC.value.trim(), note: f.t.value.trim(), editedAt: serverTimestamp(), editedBy: S.user.uid });
       const diff = amount - (Number(o.amount) || 0);
-      if (diff) updateDoc(doc(db, 'customerStats', o.customerPhone), { total: increment(diff) }).catch(() => {});
-      s.close(); toast('تم حفظ التعديل', 'good'); S.refresh && S.refresh();
+      if (diff) updateDoc(doc(db, 'customerTotals', o.customerPhone), { total: increment(diff), updatedAt: serverTimestamp() }).catch(() => {});
+      s.close(); toast('تم حفظ التعديل', 'good'); S.agg = null; S.refresh && S.refresh();
     } catch (x) { f.querySelector('#eErr').textContent = errMsg(x); }
   };
 }
@@ -549,9 +606,9 @@ function editOrder(o) {
 VIEWS.new = v => {
   const st = S.settings;
   v.innerHTML = `
-  <div class="hero" style="margin-bottom:14px"><div class="lbl">مبيعاتك اليوم</div>
-    <div class="big" id="tSum">${esc(money(sum(S.myToday)))}</div><div class="sub" id="tCnt">${S.myToday.length} فاتورة</div></div>
-  <form id="fNew" autocomplete="off" novalidate>
+  <div class="kpi compact"><div class="kpi-row"><span class="lbl">مبيعاتك اليوم</span><span class="tag" id="tCnt">${S.myToday.length} فاتورة</span></div>
+    <div class="kbig" id="tSum">${esc(money(sum(S.myToday)))}</div></div>
+  <form id="fNew" class="card form" autocomplete="off" novalidate>
     <button type="button" class="photo" id="pPick">${S.draftPhoto ? `<img src="${S.draftPhoto}" alt="صورة الفاتورة"><span class="chg">تغيير الصورة</span>` : `${ic('camera')}<span>التقط صورة الفاتورة${st.requirePhoto ? '' : ' (اختياري)'}</span>`}</button>
     <input type="file" id="pFile" accept="image/*" capture="environment" class="hide">
     <label class="f"><span>رقم هاتف الزبون</span><input class="in ltr" id="nPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="07xx xxx xxxx"></label>
@@ -559,12 +616,14 @@ VIEWS.new = v => {
     <label class="f"><span>اسم الزبون</span><input class="in" id="nName" autocomplete="off"></label>
     <label class="f"><span>العنوان أو المنطقة</span><input class="in" id="nAddr" autocomplete="off"></label>
     <label class="f"><span>قيمة الفاتورة${st.currency ? ` (${esc(st.currency)})` : ''}</span><input class="in ltr" id="nAmt" inputmode="decimal" placeholder="0"></label>
-    <label class="f"><span>ملاحظة (اختياري)</span><input class="in" id="nNote" autocomplete="off"></label>
+    <label class="f"><span>السوّاق الذي استلم الطلب${st.requireCourier ? '' : ' (اختياري)'}</span>${courierInput('nCourier')}</label>
+    <label class="f"><span>ملاحظة على الفاتورة (اختياري)</span><input class="in" id="nNote" autocomplete="off"></label>
+    <label class="f"><span>ملاحظة دائمة للزبون (اختياري)</span><textarea class="in" id="nCNote" rows="2" placeholder="مثلاً: الطابق الثالث، الباب الأيسر"></textarea></label>
     <div class="err" id="nErr" role="alert"></div>
     <button class="btn full" id="nSave">${ic('check')} حفظ الفاتورة</button>
   </form>`;
   const f = v.querySelector('#fNew'), q = id => f.querySelector('#' + id);
-  const pick = q('pPick'), file = q('pFile'), phone = q('nPhone'), name = q('nName'), addr = q('nAddr'), cs = q('cState');
+  const pick = q('pPick'), file = q('pFile'), phone = q('nPhone'), name = q('nName'), addr = q('nAddr'), cs = q('cState'), cnote = q('nCNote');
   S.cust = null;
   pick.onclick = () => file.click();
   file.onchange = async () => {
@@ -580,27 +639,31 @@ VIEWS.new = v => {
     const p = keyPhone(phone.value);
     if (p.length >= 7) t = setTimeout(() => lookup(p), 450);
   };
-  [name, addr].forEach(i => i.oninput = () => delete i.dataset.auto);
+  [name, addr, cnote].forEach(i => i.oninput = () => delete i.dataset.auto);
   async function lookup(p) {
     cs.innerHTML = '<span class="mute">جارٍ البحث عن الزبون...</span>';
     try {
-      const s = await getDoc(doc(db, 'customers', p));
+      const [s, st2] = await Promise.all([getDoc(doc(db, 'customers', p)), getDoc(doc(db, 'customerStats', p)).catch(() => null)]);
       if (keyPhone(phone.value) !== p) return;
       if (s.exists()) {
-        const c = s.data(); S.cust = { phone: p, exists: true, data: c };
-        cs.innerHTML = `<span class="tag ok">زبون مسجّل: ${esc(c.name || '')}</span>`;
+        const c = s.data(), sd = st2 && st2.exists() ? st2.data() : {};
+        S.cust = { phone: p, exists: true, data: c };
+        cs.innerHTML = `<div class="found"><span class="tag ok">زبون مسجّل: ${esc(c.name || '')}</span>${levelTag(sd.level, sd.count || 0)}${sd.lastAt ? `<span class="tag">آخر طلب ${esc(relDay(toDate(sd.lastAt)))}</span>` : ''}</div>
+          ${c.note ? `<div class="note-box">${ic('note')}<span>${esc(c.note)}</span></div>` : ''}`;
         if (!name.value || name.dataset.auto) { name.value = c.name || ''; name.dataset.auto = '1'; }
         if (!addr.value || addr.dataset.auto) { addr.value = c.address || ''; addr.dataset.auto = '1'; }
+        if (!cnote.value || cnote.dataset.auto) { cnote.value = c.note || ''; cnote.dataset.auto = '1'; }
       } else { S.cust = { phone: p, exists: false }; cs.innerHTML = '<span class="tag red">زبون جديد</span>'; }
     } catch (e) { S.cust = { phone: p, exists: null }; cs.textContent = ''; }
   }
   f.onsubmit = async e => {
     e.preventDefault();
     const err = q('nErr'), btn = q('nSave'); err.textContent = '';
-    const data = { phone: keyPhone(phone.value), name: name.value.trim(), address: addr.value.trim(), amount: parseAmount(q('nAmt').value), note: q('nNote').value.trim(), img: S.draftPhoto };
+    const data = { phone: keyPhone(phone.value), name: name.value.trim(), address: addr.value.trim(), amount: parseAmount(q('nAmt').value), note: q('nNote').value.trim(), courier: q('nCourier').value.trim(), custNote: cnote.value.trim(), img: S.draftPhoto };
     if (data.phone.length < 5 || data.phone.length > 20) return err.textContent = 'يرجى إدخال رقم هاتف صحيح';
     if (!data.name) return err.textContent = 'يرجى إدخال اسم الزبون';
     if (!(data.amount > 0)) return err.textContent = 'يرجى إدخال قيمة الفاتورة';
+    if (S.settings.requireCourier && !data.courier) return err.textContent = 'يرجى اختيار السوّاق الذي استلم الطلب';
     if (S.settings.requirePhoto && !data.img) return err.textContent = 'يرجى التقاط صورة الفاتورة';
     btn.disabled = true; btn.textContent = 'جارٍ الحفظ...';
     try {
@@ -637,71 +700,409 @@ VIEWS.mine = async (v, soft) => {
   }
   rows = rows.slice().sort((a, b) => tsOf(b) - tsOf(a));
   S.refresh = () => VIEWS.mine(v, true);
-  body.innerHTML = `<div class="stats"><div class="stat"><small>عدد الفواتير</small><b>${rows.length}</b></div><div class="stat"><small>المجموع</small><b>${esc(money(sum(rows)))}</b></div></div>
+  body.innerHTML = `<div class="tiles"><div class="tile"><small>عدد الفواتير</small><b>${rows.length}</b></div><div class="tile"><small>المجموع</small><b>${esc(money(sum(rows)))}</b></div></div>
     <div class="list" id="mList">${rows.map(o => orderItem(o, { date: S.mineMode === 'month' })).join('') || '<div class="empty">لا توجد فواتير بعد</div>'}</div>`;
   bindOrderList(body.querySelector('#mList'), () => rows);
 };
 
-/* ---------------- view: admin home ---------------- */
-function driverBars(rows) {
+/* ---------------- totals & home ---------------- */
+async function periodTotals() {
+  if (S.agg && Date.now() - S.agg.at < 90000) return S.agg;
+  try {
+    const now = new Date(), today = sod(now), end = addDays(today, 1);
+    const ws = weekStart(now), ms = new Date(now.getFullYear(), now.getMonth(), 1);
+    const days = [...Array(7)].map((_, i) => addDays(today, i - 6));
+    const res = await Promise.all([aggregate(ws, end), aggregate(ms, end), ...days.map(d => aggregate(d, addDays(d, 1)))]);
+    S.agg = { w: res[0], m: res[1], days: res.slice(2).map((r, i) => ({ d: days[i], t: r.t || 0, n: r.n || 0 })), at: Date.now() };
+    return S.agg;
+  } catch (e) { console.warn('agg', e); return null; }
+}
+
+function preparerRows(rows) {
   const by = {};
   Object.values(S.users).filter(u => u.role === 'driver' && u.active && !u.deleted).forEach(u => by[u.id] = { name: u.name, n: 0, t: 0 });
   rows.forEach(o => { const k = o.driverUid; by[k] = by[k] || { name: driverName(o), n: 0, t: 0 }; by[k].n++; by[k].t += Number(o.amount) || 0; });
   const list = Object.values(by).sort((a, b) => b.t - a.t);
   const max = Math.max(1, ...list.map(x => x.t));
-  if (!list.length) return '<div class="empty">لا يوجد موظفون بعد</div>';
-  return `<div class="bars">${list.map(x => `<div class="bar"><span>${esc(x.name)}</span><span class="track"><span class="fill" style="width:${(x.t / max * 100).toFixed(1)}%"></span></span><b>${x.n} · ${esc(money(x.t))}</b></div>`).join('')}</div>`;
-}
-
-async function periodTotals() {
-  if (S.agg && Date.now() - S.agg.at < 90000) return S.agg;
-  try {
-    const now = new Date(), ws = weekStart(now), ms = new Date(now.getFullYear(), now.getMonth(), 1), end = addDays(sod(now), 1);
-    const [w, m] = await Promise.all([aggregate(ws, end), aggregate(ms, end)]);
-    S.agg = { w, m, at: Date.now() };
-    return S.agg;
-  } catch (e) { console.warn('agg', e); return null; }
+  if (!list.length) return '<div class="empty">لا يوجد مجهّزون بعد</div>';
+  return list.map(x => `<div class="prow"><span class="avatar round">${esc((x.name || '?').trim().charAt(0))}</span>
+    <div class="pmain"><div class="pline"><b>${esc(x.name)}</b><span class="mute">${x.n} فاتورة</span><b class="pamt">${esc(money(x.t))}</b></div>
+    <div class="pbar"><i style="width:${(x.t / max * 100).toFixed(1)}%"></i></div></div></div>`).join('');
 }
 
 VIEWS.home = v => {
   const rows = (S.allToday || []).slice().sort((a, b) => tsOf(b) - tsOf(a));
-  const total = sum(rows);
+  const total = sum(rows), first = (S.profile.name || '').trim().split(/\s+/)[0];
   S.refresh = null;
   v.innerHTML = `
-  <div class="hero" style="margin-bottom:12px"><div class="lbl">مبيعات التوصيل اليوم · ${esc(fmtDayLong(dayKey()))}</div>
-    <div class="big">${S.allToday ? esc(money(total)) : '...'}</div>
-    <div class="sub">${rows.length} فاتورة${rows.length ? ` · متوسط الفاتورة ${esc(money(total / rows.length))}` : ''}</div></div>
-  <div class="stats" id="hAgg"><div class="stat"><small>هذا الأسبوع</small><b data-k="w">...</b><span class="mute" style="font-size:13px;display:block" data-k="wn"></span></div>
-    <div class="stat"><small>هذا الشهر</small><b data-k="m">...</b><span class="mute" style="font-size:13px;display:block" data-k="mn"></span></div></div>
-  ${can('customers') ? `<button class="item" id="goLate" style="margin-bottom:12px"><span class="avatar" style="background:var(--warn-s);color:var(--warn)">${ic('clock')}</span>
-    <span class="main"><span class="t">الزبائن المتأخرون</span><span class="s" id="lateCnt">جارٍ الحساب...</span></span></button>` : ''}
-  <div class="card"><h3 style="font-size:17px;margin-bottom:12px">أداء الموظفين اليوم</h3>${driverBars(rows)}</div>
-  <div class="page-h" style="margin-top:16px"><h3 style="font-size:18px">آخر الفواتير</h3>${can('orders') ? '<button class="btn sm ghost" id="allO">كل الفواتير</button>' : ''}</div>
+  <p class="greet">${esc(greet())}، ${esc(first)} · ${esc(fmtDayLong(dayKey()))}</p>
+  <div class="kpi"><div class="kpi-row"><span class="lbl">مبيعات اليوم</span><span class="tag hide" id="dChg"></span></div>
+    <div class="kbig">${S.allToday ? esc(money(total)) : '...'}</div>
+    <div class="spark" id="spark" role="img" aria-label="مبيعات آخر 7 أيام">${'<i style="height:8%"></i>'.repeat(7)}</div>
+    <div class="spark-x"><span id="sp0"></span><span>اليوم</span></div></div>
+  <div class="tiles t3"><div class="tile"><small>فواتير اليوم</small><b>${rows.length}</b></div><div class="tile"><small>هذا الأسبوع</small><b id="wT">...</b></div><div class="tile"><small>هذا الشهر</small><b id="mT">...</b></div></div>
+  <button class="alert-row" id="goLate"><span class="aico">${ic('clock')}</span><span class="main"><b>الزبائن المتأخرون</b><span id="lateCnt">جارٍ الحساب...</span></span>${ic('chevron')}</button>
+  ${secH('أداء المجهّزين اليوم', can('reports') ? '<button class="link" id="toRep">التقرير</button>' : '')}
+  <div class="card plist">${preparerRows(rows)}</div>
+  ${secH('آخر الفواتير', can('orders') ? '<button class="link" id="allO">الكل</button>' : '')}
   <div class="list" id="hList">${rows.slice(0, 8).map(o => orderItem(o, { driver: true })).join('') || '<div class="empty">لا توجد فواتير اليوم بعد</div>'}</div>`;
   bindOrderList(v.querySelector('#hList'), () => rows);
-  periodTotals().then(t => {
-    const box = v.querySelector('#hAgg'); if (!box || !t) return;
-    const set = (k, val) => { const el = box.querySelector(`[data-k="${k}"]`); if (el) el.textContent = val; };
-    set('w', money(t.w.t || 0)); set('wn', `${t.w.n || 0} فاتورة`); set('m', money(t.m.t || 0)); set('mn', `${t.m.n || 0} فاتورة`);
-    box.onclick = () => { S.repMode = 'month'; S.repMonth = monthKey(); go('reports'); };
-  });
   v.querySelector('#allO')?.addEventListener('click', () => go('orders'));
-  const gl = v.querySelector('#goLate');
-  if (gl) {
-    gl.onclick = () => { S.custMode = 'late'; go('customers'); };
-    loadCustomers().then(list => { const n = list.filter(c => c.overdue).length; const el = v.querySelector('#lateCnt'); if (el) el.textContent = n ? `${n} زبون تأخروا عن موعد طلبهم المعتاد` : 'لا يوجد زبائن متأخرون'; })
-      .catch(() => { const el = v.querySelector('#lateCnt'); if (el) el.textContent = 'اضغط للعرض'; });
+  v.querySelector('#toRep')?.addEventListener('click', () => { S.repMode = 'day'; S.repDay = dayKey(); go('reports'); });
+  periodTotals().then(t => {
+    if (!t || S.tab !== 'home') return;
+    const set = (id, val) => { const el = v.querySelector('#' + id); if (el) el.textContent = val; };
+    set('wT', compact(t.w.t || 0)); set('mT', compact(t.m.t || 0));
+    const days = t.days.map((d, i) => i === 6 && S.allToday ? { ...d, t: total } : d);
+    const mx = Math.max(1, ...days.map(d => d.t));
+    const sp = v.querySelector('#spark');
+    if (sp) sp.innerHTML = days.map((d, i) => `<i class="${i === 6 ? 'on' : ''}" style="height:${Math.max(6, d.t / mx * 100).toFixed(1)}%" title="${esc(fmtShort(d.d))}: ${esc(money(d.t))}"></i>`).join('');
+    set('sp0', WSHORT[days[0].d.getDay()]);
+    const y = days[5].t, chg = v.querySelector('#dChg');
+    if (chg && y) { const p = Math.round((total - y) / y * 100); chg.textContent = `${p > 0 ? '+' : ''}${p}% عن أمس`; chg.className = 'tag ' + (p >= 0 ? 'ok' : 'red'); }
+    v.querySelector('#hAgg')?.remove();
+    ['wT', 'mT'].forEach(id => v.querySelector('#' + id)?.closest('.tile')?.addEventListener('click', () => { S.repMode = id === 'wT' ? 'week' : 'month'; go('reports'); }));
+  });
+  v.querySelector('#goLate').onclick = () => { S.custMode = 'late'; go('customers'); };
+  loadCustomers().then(list => { const n = list.filter(c => c.overdue).length; const el = v.querySelector('#lateCnt'); if (el) el.textContent = n ? `${n} زبون تأخروا عن موعد طلبهم المعتاد` : 'لا يوجد زبائن متأخرون'; })
+    .catch(() => { const el = v.querySelector('#lateCnt'); if (el) el.textContent = 'اضغط للعرض'; });
+};
+
+/* ---------------- customers: sync & levels ---------------- */
+async function syncColl(name) {
+  const key = 'almaya-sync-' + name;
+  let meta = {}; try { meta = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
+  const stamp = docs => docs.reduce((m, d) => { const t = toDate(d.data().updatedAt); return t && t.getTime() > m ? t.getTime() : m; }, meta.at || 0);
+  const save = () => { try { localStorage.setItem(key, JSON.stringify(meta)); } catch (e) {} };
+  const fullSync = async () => { const s = await getDocs(collection(db, name)); meta = { at: stamp(s.docs), full: Date.now(), n: s.size }; save(); return s.docs; };
+  if (!meta.full || Date.now() - meta.full > DAY) return fullSync();
+  try {
+    const delta = await getDocs(query(collection(db, name), where('updatedAt', '>', Timestamp.fromMillis(meta.at || 0))));
+    const cached = await getDocsFromCache(collection(db, name));
+    if (cached.size < (meta.n || 0)) return fullSync();
+    meta.at = stamp(delta.docs.concat(cached.docs)); meta.n = cached.size; save();
+    return cached.docs;
+  } catch (e) { return fullSync(); }
+}
+
+function loadCustomers(force) {
+  if (!force && S.customers && Date.now() - S.customersAt < 180000) return Promise.resolve(S.customers);
+  if (S.custPromise) return S.custPromise;
+  S.custPromise = loadCustomersNow().finally(() => { S.custPromise = null; });
+  return S.custPromise;
+}
+
+async function loadCustomersNow() {
+  const full = can('customers');
+  const [cs, st, tt] = await Promise.all([syncColl('customers'), syncColl('customerStats'), full ? syncColl('customerTotals').catch(() => []) : []]);
+  const map = {}, legacy = [];
+  cs.forEach(d => map[d.id] = { phone: d.id, ...d.data(), count: 0 });
+  st.forEach(d => {
+    const x = d.data(), c = map[d.id] = map[d.id] || { phone: d.id, name: x.name };
+    c.count = x.count || 0; c.lastAt = x.lastAt; c.level = x.level;
+    if (typeof x.total === 'number') { legacy.push([d.id, x.total]); c._legacy = x.total; }
+  });
+  tt.forEach(d => { if (map[d.id]) map[d.id].total = Number(d.data().total) || 0; });
+  const f = Number(S.settings.overdueFactor) || 1.5, single = Number(S.settings.singleDays) || 30, now = Date.now();
+  const list = Object.values(map).map(c => {
+    const last = toDate(c.lastAt), first = toDate(c.firstAt) || (c.count === 1 ? last : null);
+    const since = last ? daysAgo(last) : 0;
+    let usual = null, due = single;
+    if (c.count >= 2 && first && last && last > first) { usual = Math.max(1, (last - first) / DAY / (c.count - 1)); due = Math.max(usual * f, usual + 2); }
+    const contacted = toDate(c.contactedAt);
+    const recentContact = contacted && last && contacted > last && (now - contacted) < 7 * DAY;
+    const late = Math.round(since - due);
+    const total = full ? (c.total || 0) + (c._legacy || 0) : null;
+    return { ...c, total, last, first, since, usual, late, overdue: c.count > 0 && late > 0 && !recentContact, contacted, added: toDate(c.addedAt) || first };
+  });
+  if (full) assignLevels(list);
+  if (isOwner() && legacy.length) migrateTotals(legacy);
+  S.customers = list; S.customersAt = Date.now();
+  return list;
+}
+
+function assignLevels(list) {
+  const ordered = list.filter(c => c.count > 0);
+  ordered.forEach(c => { const start = c.first || c.last || new Date(); c.score = (c.total || 0) / Math.max(1, (Date.now() - start) / (30 * DAY)); });
+  ordered.sort((a, b) => b.score - a.score);
+  const changed = [];
+  ordered.forEach((c, i) => { const lv = Math.min(5, 1 + Math.floor(i * 5 / ordered.length)); if (lv !== c.level) { c.level = lv; changed.push(c); } });
+  for (let i = 0; i < changed.length; i += 400) {
+    const b = writeBatch(db);
+    changed.slice(i, i + 400).forEach(c => b.update(doc(db, 'customerStats', c.phone), { level: c.level, updatedAt: serverTimestamp() }));
+    b.commit().catch(e => console.warn('levels', e));
+  }
+}
+
+function migrateTotals(legacy) {
+  for (let i = 0; i < legacy.length; i += 200) {
+    const b = writeBatch(db);
+    legacy.slice(i, i + 200).forEach(([p, t]) => {
+      b.set(doc(db, 'customerTotals', p), { total: increment(t), updatedAt: serverTimestamp() }, { merge: true });
+      b.update(doc(db, 'customerStats', p), { total: deleteField(), updatedAt: serverTimestamp() });
+    });
+    b.commit().catch(e => console.warn('migrate', e));
+  }
+}
+
+/* ---------------- view: customers ---------------- */
+const LV_FILTERS = [[0, 'الكل'], [1, 'ممتاز'], [2, 'جيد'], [3, 'متوسط'], [4, 'ضعيف'], [5, 'ضعيف جداً'], [-1, 'لم يطلب بعد']];
+VIEWS.customers = async (v, soft) => {
+  const full = can('customers');
+  if (!soft) v.innerHTML = `<div class="page-h"><h2>الزبائن</h2><div class="row" style="flex:none;gap:6px">
+      ${can('importExport') ? `<button class="btn sm line" id="cXl">${ic('upload')} Excel</button>` : ''}
+      <button class="btn sm" id="cAddBtn">${ic('userPlus')} زبون</button></div></div>
+    <div class="seg" id="cSeg"><button data-k="late">المتأخرون</button><button data-k="all">جميع الزبائن</button></div>
+    <div id="cLv"></div>
+    <div class="search">${ic('search')}<input class="in" id="cQ" placeholder="ابحث بالاسم أو الرقم أو المنطقة"></div>
+    <div id="cSortBox"></div><div id="cBody"><div class="spin"></div></div>`;
+  const body = v.querySelector('#cBody');
+  v.querySelector('#cAddBtn').onclick = () => addCustomer(v);
+  v.querySelector('#cXl')?.addEventListener('click', () => excelSheet(v));
+  let list;
+  try { list = await loadCustomers(soft === 'force'); }
+  catch (e) { body.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
+  if (S.tab !== 'customers') return;
+  S.refresh = () => { S.customersAt = 0; VIEWS.customers(v, 'force'); };
+  const lateN = list.filter(c => c.overdue).length;
+  const seg = v.querySelector('#cSeg');
+  seg.innerHTML = `<button data-k="late">المتأخرون (${lateN})</button><button data-k="all">جميع الزبائن (${list.length})</button>`;
+  seg.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.k === S.custMode); b.onclick = () => { S.custMode = b.dataset.k; VIEWS.customers(v, true); }; });
+  const lvBox = v.querySelector('#cLv');
+  lvBox.innerHTML = `<div class="chips lvchips">${LV_FILTERS.map(([k, l]) => `<button class="lvf ${k > 0 ? LEVELS[k][1] : k < 0 ? 'lv0' : ''} ${S.custLevel === k ? 'on' : ''}" data-lv="${k}">${esc(l)}</button>`).join('')}</div>`;
+  lvBox.onclick = e => { const b = e.target.closest('[data-lv]'); if (!b) return; S.custLevel = Number(b.dataset.lv); VIEWS.customers(v, true); };
+  const sb = v.querySelector('#cSortBox');
+  sb.innerHTML = S.custMode === 'all' ? `<select class="in sort" id="cSort"><option value="last">ترتيب: آخر طلب</option><option value="level">ترتيب: الأفضل تقييماً</option><option value="count">ترتيب: الأكثر طلبات</option>${full ? '<option value="total">ترتيب: الأعلى قيمة</option>' : ''}<option value="added">ترتيب: الأحدث إضافة</option></select>` : '';
+  const sortSel = sb.querySelector('#cSort');
+  if (sortSel) { sortSel.value = S.custSort || 'last'; if (!sortSel.value) sortSel.value = 'last'; sortSel.onchange = () => { S.custSort = sortSel.value; draw(); }; }
+  const qi = v.querySelector('#cQ'); qi.oninput = () => draw();
+  function card(c) {
+    const habit = c.count === 0 ? '' : c.usual ? `يطلب كل ${dayWord(Math.round(c.usual))} تقريباً` : 'طلب مرة واحدة';
+    return `<div class="ccard">
+      <div class="ch"><b>${esc(c.name || 'بدون اسم')}</b>${full || c.level || c.count === 0 ? levelTag(c.level, c.count) : ''}</div>
+      <div class="cs"><span dir="ltr">${esc(c.phone)}</span>${c.address ? ` · ${esc(c.address)}` : ''}</div>
+      <div class="ctags">${c.overdue ? `<span class="tag warn">متأخر ${esc(dayWord(c.late))}</span>` : (c.contacted && c.last && c.contacted > c.last ? '<span class="tag ok">تم التواصل</span>' : '')}
+        ${habit ? `<span class="tag">${esc(habit)}</span>` : ''}${c.last ? `<span class="tag">آخر طلب ${esc(relDay(c.last))}</span>` : ''}
+        ${full && c.count ? `<span class="tag">${c.count} طلب · ${esc(money(c.total))}</span>` : (c.count ? `<span class="tag">${c.count} طلب</span>` : '')}</div>
+      ${c.note ? `<div class="note-box">${ic('note')}<span>${esc(c.note)}</span></div>` : ''}
+      <div class="cact">${contactButtons(c.phone, c.name)}${c.overdue ? `<button class="btn sm ghost" data-contact="${esc(c.phone)}">${ic('check')} تم التواصل</button>` : ''}<button class="btn sm line" data-cd="${esc(c.phone)}">التفاصيل</button></div></div>`;
+  }
+  function draw() {
+    const qt = qi.value.trim(), qp = normPhone(qt);
+    let L = S.custMode === 'late' ? list.filter(c => c.overdue).sort((a, b) => b.late - a.late) : list.slice();
+    if (S.custMode === 'all') {
+      const k = S.custSort || 'last', tv = x => (x && x.getTime ? x.getTime() : 0);
+      L.sort((a, b) => k === 'count' ? b.count - a.count : k === 'total' ? (b.total || 0) - (a.total || 0) : k === 'added' ? tv(b.added) - tv(a.added) : k === 'level' ? (a.count ? a.level || 6 : 7) - (b.count ? b.level || 6 : 7) : tv(b.last) - tv(a.last));
+    }
+    if (S.custLevel > 0) L = L.filter(c => c.count > 0 && c.level === S.custLevel);
+    if (S.custLevel < 0) L = L.filter(c => c.count === 0);
+    if (qt) L = L.filter(c => (c.name || '').includes(qt) || (c.address || '').includes(qt) || (qp && c.phone.includes(qp)));
+    body.innerHTML = L.length ? L.slice(0, 150).map(card).join('') + (L.length > 150 ? `<p class="mute" style="text-align:center">يوجد ${L.length - 150} زبون إضافي، استخدم البحث</p>` : '')
+      : `<div class="empty">${S.custMode === 'late' ? 'لا يوجد زبائن متأخرون حالياً' : 'لا يوجد زبائن'}</div>`;
+  }
+  draw();
+  if (!body.dataset.bound) {
+    body.dataset.bound = 1;
+    body.addEventListener('click', async e => {
+      const ct = e.target.closest('[data-contact]'), cd = e.target.closest('[data-cd]');
+      if (ct) {
+        try { await updateDoc(doc(db, 'customers', ct.dataset.contact), { contactedAt: serverTimestamp(), contactedBy: S.user.uid, updatedAt: serverTimestamp() }); }
+        catch (x) { return toast(errMsg(x), 'bad'); }
+        const c = (S.customers || []).find(x => x.phone === ct.dataset.contact); if (c) { c.overdue = false; c.contacted = new Date(); }
+        toast('تم التسجيل، وسيظهر مجدداً إذا استمر تأخره', 'good'); VIEWS.customers(v, true);
+      }
+      if (cd) { const c = (S.customers || []).find(x => x.phone === cd.dataset.cd); if (c) customerDetail(c, v); }
+    });
   }
 };
 
+function customerForm(c = {}) {
+  return `<label class="f"><span>الاسم الثلاثي</span><input class="in" name="n" value="${esc(c.name)}" autocomplete="off"></label>
+    ${c.phone ? '' : '<label class="f"><span>رقم الهاتف</span><input class="in ltr" name="p" type="tel" inputmode="tel" placeholder="07xx xxx xxxx" autocomplete="off"></label>'}
+    <label class="f"><span>العنوان أو المنطقة</span><input class="in" name="a" value="${esc(c.address)}" autocomplete="off"></label>
+    <label class="f"><span>ملاحظة دائمة (اختياري)</span><textarea class="in" name="t" rows="2" placeholder="مثلاً: الطابق الثالث، يفضّل الاتصال قبل التوصيل">${esc(c.note)}</textarea></label>`;
+}
+
+function addCustomer(v) {
+  const s = sheet(`${sheetHead('إضافة زبون')}<form id="fAC" novalidate>${customerForm()}<div class="err" id="acErr" role="alert"></div><button class="btn full" id="acBtn">${ic('check')} حفظ الزبون</button></form>`);
+  const f = s.el.querySelector('#fAC');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const err = f.querySelector('#acErr'), b = f.querySelector('#acBtn'); err.textContent = '';
+    const name = f.n.value.trim(), phone = keyPhone(f.p.value);
+    if (!name) return err.textContent = 'يرجى إدخال اسم الزبون';
+    if (phone.length < 7 || phone.length > 20) return err.textContent = 'يرجى إدخال رقم هاتف صحيح';
+    b.disabled = true;
+    try {
+      const ex = await getDoc(doc(db, 'customers', phone));
+      if (ex.exists()) { b.disabled = false; return err.textContent = `هذا الرقم مسجّل مسبقاً باسم «${ex.data().name || ''}»`; }
+      await setDoc(doc(db, 'customers', phone), { phone, name, address: f.a.value.trim(), note: f.t.value.trim(), source: 'manual', addedAt: serverTimestamp(), addedBy: S.user.uid, updatedAt: serverTimestamp() });
+      s.close(); toast('تمت إضافة الزبون', 'good'); S.customersAt = 0; VIEWS.customers(v, 'force');
+    } catch (x) { err.textContent = errMsg(x); b.disabled = false; }
+  };
+}
+
+function customerDetail(c, v) {
+  const showOrders = can('orders') || can('reports'), full = can('customers');
+  const s = sheet(`${sheetHead(c.name || c.phone)}
+    <div style="margin:-4px 0 8px">${levelTag(c.level, c.count)}</div>
+    <dl class="kv"><dt>الهاتف</dt><dd class="ltr" style="text-align:start">${esc(c.phone)}</dd>
+      <dt>العنوان</dt><dd>${esc(c.address || '—')}</dd>
+      ${c.note ? `<dt>ملاحظة</dt><dd>${esc(c.note)}</dd>` : ''}
+      <dt>أول طلب</dt><dd>${esc(c.first ? fmtDate(c.first) : '—')}</dd>
+      <dt>آخر طلب</dt><dd>${esc(c.last ? `${fmtDate(c.last)} (${relDay(c.last)})` : '—')}</dd>
+      <dt>عدد الطلبات</dt><dd>${c.count}</dd>${full ? `<dt>المجموع</dt><dd>${esc(money(c.total))}</dd>` : ''}
+      ${c.usual ? `<dt>معدل الطلب</dt><dd>كل ${esc(dayWord(Math.round(c.usual)))} تقريباً</dd>` : ''}</dl>
+    <div class="actions">${contactButtons(c.phone, c.name)}<button class="btn sm ghost" data-a="edit">${ic('edit')} تعديل</button></div>
+    ${showOrders ? '<h3 style="font-size:17px;margin:16px 0 8px">آخر الطلبات</h3><div class="list" id="cdList"><div class="spin"></div></div>' : ''}`);
+  let rows = [];
+  if (showOrders) {
+    getDocs(query(collection(db, 'orders'), where('customerPhone', '==', c.phone), limit(60))).then(snap => {
+      rows = rowsOf(snap).sort((a, b) => tsOf(b) - tsOf(a)).slice(0, 30);
+      const l = s.el.querySelector('#cdList'); if (l) l.innerHTML = rows.map(o => orderItem(o, { driver: true, date: true })).join('') || '<div class="empty">لا توجد طلبات</div>';
+    }).catch(e => { const l = s.el.querySelector('#cdList'); if (l) l.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
+    bindOrderList(s.el, () => rows);
+  }
+  s.el.querySelector('[data-a="edit"]').onclick = () => {
+    s.close();
+    const e2 = sheet(`${sheetHead('تعديل بيانات الزبون')}<form id="fC">${customerForm(c)}<div class="err" id="cErr"></div><button class="btn full">حفظ</button></form>`);
+    const f = e2.el.querySelector('#fC');
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const data = { name: f.n.value.trim(), address: f.a.value.trim(), note: f.t.value.trim() };
+      try {
+        await updateDoc(doc(db, 'customers', c.phone), { ...data, updatedAt: serverTimestamp(), updatedBy: S.user.uid });
+        Object.assign(c, data); e2.close(); toast('تم الحفظ', 'good'); VIEWS.customers(v, true);
+      } catch (x) { f.querySelector('#cErr').textContent = errMsg(x); }
+    };
+  };
+}
+
+/* ---------------- Excel import / export ---------------- */
+function downloadText(text, fname, type = 'text/csv;charset=utf-8') {
+  const blob = new Blob(['﻿' + text], { type });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const csvq = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+
+function parseCSV(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',' || ch === ';' || ch === '\t') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+function loadXlsxReader() {
+  if (window.readXlsxFile) return Promise.resolve(window.readXlsxFile);
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'xlsx-reader.js'; s.onload = () => res(window.readXlsxFile); s.onerror = rej; document.head.appendChild(s); });
+}
+
+async function readSheet(file) {
+  if (/\.csv$|text\/csv/i.test(file.name + ' ' + file.type)) return parseCSV(await file.text());
+  const read = await loadXlsxReader();
+  const r = await read(file);
+  if (Array.isArray(r) && (Array.isArray(r[0]) || r.length === 0)) return r;
+  if (Array.isArray(r) && r[0] && Array.isArray(r[0].data)) return r[0].data;
+  if (r && Array.isArray(r.rows)) return r.rows;
+  return [];
+}
+
+function importPhone(v) {
+  let p = keyPhone(v == null ? '' : typeof v === 'number' ? String(Math.round(v)) : String(v));
+  if (normPhone(S.settings.countryCode) === '964' && /^7\d{9}$/.test(p)) p = '0' + p;
+  return p;
+}
+
+function mapRows(rows) {
+  rows = rows.filter(r => r && r.some(x => String(x ?? '').trim()));
+  if (!rows.length) return [];
+  const h = rows[0].map(x => String(x ?? '').trim().toLowerCase());
+  const find = re => h.findIndex(x => re.test(x));
+  let iN = find(/اسم|name/), iP = find(/هاتف|تلفون|تليفون|موبايل|جوال|رقم|phone|mobile|tel/), iA = find(/عنوان|منطقة|address|area/), iT = find(/ملاحظ|note/);
+  let start = 1;
+  if (iN < 0 && iP < 0) { iN = 0; iP = 1; iA = 2; iT = 3; start = 0; }
+  if (iN < 0) iN = iP === 0 ? 1 : 0;
+  if (iP < 0) iP = iN === 0 ? 1 : 0;
+  return rows.slice(start).map(r => ({ name: String(r[iN] ?? '').trim(), phone: importPhone(r[iP]), address: iA >= 0 ? String(r[iA] ?? '').trim() : '', note: iT >= 0 ? String(r[iT] ?? '').trim() : '' }));
+}
+
+function excelSheet(v) {
+  const s = sheet(`${sheetHead('الزبائن و Excel')}
+    <div class="card" style="box-shadow:none"><h3 style="font-size:16px;margin-bottom:6px">${ic('download')} تصدير</h3>
+      <p class="mute" style="margin:0 0 10px">تنزيل جميع الزبائن في ملف يفتح في Excel.</p>
+      <button class="btn line full" id="xExp">تنزيل ملف الزبائن</button></div>
+    <div class="card" style="box-shadow:none"><h3 style="font-size:16px;margin-bottom:6px">${ic('upload')} استيراد</h3>
+      <p class="mute" style="margin:0 0 10px">ارفع ملف Excel أو CSV فيه الأعمدة: الاسم، الهاتف، العنوان (اختياري)، ملاحظة (اختياري).</p>
+      <button class="btn sm line" id="xTpl" style="margin-bottom:10px">${ic('download')} تنزيل نموذج فارغ</button>
+      <input type="file" id="xFile" class="hide" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+      <button class="btn ghost full" id="xPick">${ic('upload')} اختيار الملف</button>
+      <label class="check"><input type="checkbox" id="xUpd">تحديث الاسم والعنوان للزبائن المسجّلين مسبقاً</label>
+      <div id="xPrev"></div></div>`);
+  const q = id => s.el.querySelector('#' + id);
+  q('xTpl').onclick = () => downloadText(['الاسم', 'الهاتف', 'العنوان', 'ملاحظة'].map(csvq).join(',') + '\r\n', 'almaya-customers-template.csv');
+  q('xExp').onclick = async () => {
+    try {
+      const list = await loadCustomers(true), full = can('customers');
+      const head = ['الاسم', 'الهاتف', 'العنوان', 'ملاحظة', 'التصنيف', 'عدد الطلبات', 'أول طلب', 'آخر طلب', 'الحالة'].concat(full ? ['المجموع'] : []);
+      const lines = [head.map(csvq).join(',')].concat(list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar')).map(c => [
+        c.name, `="${c.phone}"`, c.address, c.note, c.count ? (LEVELS[c.level] || ['جديد'])[0] : 'لم يطلب بعد', c.count, c.first ? fmtDate(c.first) : '', c.last ? fmtDate(c.last) : '', c.overdue ? `متأخر ${c.late} يوم` : ''
+      ].concat(full ? [c.total] : []).map(csvq).join(',')));
+      downloadText(lines.join('\r\n'), `almaya-customers-${dayKey()}.csv`);
+    } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+  q('xPick').onclick = () => q('xFile').click();
+  q('xFile').onchange = async () => {
+    const file = q('xFile').files && q('xFile').files[0]; if (!file) return;
+    const prev = q('xPrev'); prev.innerHTML = '<div class="spin"></div>';
+    let items;
+    try { items = mapRows(await readSheet(file)); await loadCustomers(true); }
+    catch (x) { prev.innerHTML = `<p class="err">تعذّرت قراءة الملف. تأكد أنه ملف Excel (.xlsx) أو CSV.</p>`; return; }
+    const known = new Set((S.customers || []).map(c => c.phone)), seen = new Set();
+    const add = [], upd = [], bad = [];
+    items.forEach(it => {
+      if (!it.name || it.phone.length < 7 || it.phone.length > 20 || seen.has(it.phone)) { bad.push(it); return; }
+      seen.add(it.phone); (known.has(it.phone) ? upd : add).push(it);
+    });
+    prev.innerHTML = `<div class="tiles t3" style="margin-top:10px"><div class="tile"><small>جديد</small><b>${add.length}</b></div><div class="tile"><small>مسجّل مسبقاً</small><b>${upd.length}</b></div><div class="tile"><small>غير صالح أو مكرر</small><b>${bad.length}</b></div></div>
+      <button class="btn full" id="xGo" ${add.length || upd.length ? '' : 'disabled'}>${ic('check')} استيراد</button>`;
+    q('xGo').onclick = async () => {
+      const go = q('xGo'), withUpd = q('xUpd').checked; go.disabled = true;
+      const ops = add.map(it => ['add', it]).concat(withUpd ? upd.map(it => ['upd', it]) : []);
+      let done = 0;
+      try {
+        for (let i = 0; i < ops.length; i += 400) {
+          const b = writeBatch(db);
+          ops.slice(i, i + 400).forEach(([k, it]) => {
+            const ref = doc(db, 'customers', it.phone);
+            if (k === 'add') b.set(ref, { phone: it.phone, name: it.name, address: it.address, note: it.note, source: 'import', addedAt: serverTimestamp(), addedBy: S.user.uid, updatedAt: serverTimestamp() });
+            else b.update(ref, { name: it.name, ...(it.address ? { address: it.address } : {}), ...(it.note ? { note: it.note } : {}), updatedAt: serverTimestamp(), updatedBy: S.user.uid });
+          });
+          await b.commit(); done += Math.min(400, ops.length - i); go.textContent = `تم ${done} من ${ops.length}...`;
+        }
+        s.close(); toast(`تم استيراد ${add.length} زبون${withUpd && upd.length ? ` وتحديث ${upd.length}` : ''}`, 'good');
+        S.customersAt = 0; if (S.tab === 'customers') VIEWS.customers(v, 'force');
+      } catch (x) { toast(errMsg(x), 'bad'); go.disabled = false; go.textContent = 'إعادة المحاولة'; }
+    };
+  };
+}
 /* ---------------- view: all orders ---------------- */
 VIEWS.orders = async (v, soft) => {
   if (!can('orders')) return VIEWS.account(v);
   S.ordersDate = S.ordersDate || dayKey();
   if (!soft) {
     v.innerHTML = `<div class="page-h"><h2>الفواتير</h2></div>
-    <div class="filters"><input class="in" type="date" id="oD" value="${esc(S.ordersDate)}" max="${dayKey()}"><select class="in" id="oW"><option value="">جميع الموظفين</option></select></div>
-    <div class="search">${ic('search')}<input class="in" id="oQ" placeholder="ابحث باسم الزبون أو رقمه"></div><div id="oBody"><div class="spin"></div></div>`;
+    <div class="filters"><input class="in" type="date" id="oD" value="${esc(S.ordersDate)}" max="${dayKey()}"><select class="in" id="oW"><option value="">جميع المجهّزين</option></select><select class="in" id="oC" style="grid-column:1/-1"><option value="">جميع السوّاقين</option></select></div>
+    <div class="search">${ic('search')}<input class="in" id="oQ" placeholder="ابحث باسم الزبون أو رقمه أو السوّاق"></div><div id="oBody"><div class="spin"></div></div>`;
     const sel = v.querySelector('#oW');
     loadUsers().then(us => {
       Object.values(us).filter(u => !u.deleted).forEach(u => { const o = document.createElement('option'); o.value = u.id; o.textContent = u.name; sel.appendChild(o); });
@@ -710,6 +1111,7 @@ VIEWS.orders = async (v, soft) => {
     v.querySelector('#oD').onchange = e => { S.ordersDate = e.target.value || dayKey(); VIEWS.orders(v, true); };
     sel.onchange = () => { S.ordersDriver = sel.value; S.ordersDraw && S.ordersDraw(); };
     v.querySelector('#oQ').oninput = () => S.ordersDraw && S.ordersDraw();
+    v.querySelector('#oC').onchange = e => { S.ordersCourier = e.target.value; S.ordersDraw && S.ordersDraw(); };
   }
   const body = v.querySelector('#oBody');
   let rows;
@@ -722,10 +1124,13 @@ VIEWS.orders = async (v, soft) => {
   S.refresh = () => VIEWS.orders(v, true);
   const all = rows.slice().sort((a, b) => tsOf(b) - tsOf(a));
   S.ordersShown = all;
+  const cSel = v.querySelector('#oC'), keepC = S.ordersCourier || '';
+  cSel.innerHTML = '<option value="">جميع السوّاقين</option>' + [...new Set([...courierList(), ...all.map(o => o.courier).filter(Boolean)])].map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  cSel.value = keepC;
   function draw() {
     const qv = normPhone(v.querySelector('#oQ').value), qt = v.querySelector('#oQ').value.trim();
-    const w = v.querySelector('#oW').value;
-    const shown = S.ordersShown = all.filter(o => (!w || o.driverUid === w) && (!qt || (o.customerName || '').includes(qt) || (qv && (o.customerPhone || '').includes(qv))));
+    const w = v.querySelector('#oW').value, cr = v.querySelector('#oC').value;
+    const shown = S.ordersShown = all.filter(o => (!w || o.driverUid === w) && (!cr || o.courier === cr) && (!qt || (o.customerName || '').includes(qt) || (o.courier || '').includes(qt) || (qv && (o.customerPhone || '').includes(qv))));
     body.innerHTML = `<p class="mute" style="margin:0 0 10px">${esc(fmtDayLong(S.ordersDate))} · ${shown.length} فاتورة · <b style="color:var(--ink)">${esc(money(sum(shown)))}</b></p>
       <div class="list" id="oList">${shown.map(o => orderItem(o, { driver: true })).join('') || '<div class="empty">لا توجد فواتير</div>'}</div>`;
   }
@@ -735,10 +1140,7 @@ VIEWS.orders = async (v, soft) => {
 
 /* ---------------- view: reports ---------------- */
 const WEEK_START = 6; // السبت
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const weekStart = d => { const x = sod(d); x.setDate(x.getDate() - ((x.getDay() - WEEK_START + 7) % 7)); return x; };
-const fmtShort = d => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-const WSHORT = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 function lastMonths(n) { const out = [], d = new Date(); d.setDate(1); for (let i = 0; i < n; i++) { out.push(monthKey(d)); d.setMonth(d.getMonth() - 1); } return out; }
 function lastWeeks(n) { const out = []; let w = weekStart(new Date()); for (let i = 0; i < n; i++) { out.push(dayKey(w)); w = addDays(w, -7); } return out; }
 const weekLabel = k => { const a = keyToDate(k); return `${fmtShort(a)} - ${fmtShort(addDays(a, 6))}`; };
@@ -768,7 +1170,7 @@ function driverTable(rows) {
   rows.forEach(o => { const k = o.driverUid; by[k] = by[k] || { name: driverName(o), n: 0, t: 0, c: new Set() }; by[k].n++; by[k].t += Number(o.amount) || 0; by[k].c.add(o.customerPhone); });
   const list = Object.values(by).sort((a, b) => b.t - a.t), tot = sum(rows) || 1;
   if (!list.length) return '<div class="empty">لا توجد بيانات</div>';
-  return `<table class="t"><thead><tr><th>الموظف</th><th>الفواتير</th><th>الزبائن</th><th>المجموع</th><th>النسبة</th></tr></thead><tbody>
+  return `<table class="t"><thead><tr><th>المجهّز</th><th>الفواتير</th><th>الزبائن</th><th>المجموع</th><th>النسبة</th></tr></thead><tbody>
     ${list.map(x => `<tr><td>${esc(x.name)}</td><td>${x.n}</td><td>${x.c.size}</td><td class="n">${esc(money(x.t))}</td><td>${Math.round(x.t / tot * 100)}%</td></tr>`).join('')}</tbody></table>`;
 }
 
@@ -782,10 +1184,10 @@ function colsChart(items) {
 
 function exportCSV(rows, fname) {
   const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
-  const head = ['التاريخ', 'الوقت', 'الموظف', 'الزبون', 'الهاتف', 'العنوان', 'القيمة', 'ملاحظة'];
+  const head = ['التاريخ', 'الوقت', 'المجهّز', 'السوّاق', 'الزبون', 'الهاتف', 'العنوان', 'القيمة', 'ملاحظة'];
   const lines = [head.map(q).join(',')].concat(rows.slice().sort((a, b) => tsOf(a) - tsOf(b)).map(o => {
     const d = tsOf(o);
-    return [fmtDate(d), fmtTime(d), driverName(o), o.customerName, `="${o.customerPhone || ''}"`, o.address, o.amount, o.note].map(q).join(',');
+    return [fmtDate(d), fmtTime(d), driverName(o), o.courier || '', o.customerName, `="${o.customerPhone || ''}"`, o.address, o.amount, o.note].map(q).join(',');
   }));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -832,6 +1234,8 @@ VIEWS.reports = async v => {
   const R = reportRange();
   if (R.days > 400) { body.innerHTML = '<div class="empty">يرجى اختيار فترة لا تزيد عن سنة</div>'; return; }
   await loadUsers();
+  const lvMap = {}; try { (await loadCustomers()).forEach(c => lvMap[c.phone] = c); } catch (e) {}
+  if (S.tab !== 'reports' || S.repMode !== m) return;
   const custOK = can('customers') || can('orders');
   let rows, prev = null, newCust = null;
   try {
@@ -886,8 +1290,8 @@ VIEWS.reports = async v => {
       ${multi ? `<div class="stat"><small>المعدل اليومي</small><b>${esc(money(total / Math.max(1, R.days)))}</b></div><div class="stat"><small>أفضل يوم</small><b>${esc(bestTxt)}</b></div>` : ''}
     </div>
     <div class="card"><h3 style="font-size:17px;margin-bottom:4px">${chartTitle}</h3>${colsChart(items)}</div>
-    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">أداء الموظفين</h3>${driverTable(rows)}</div>
-    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">أكثر الزبائن شراءً</h3>${top.length ? `<table class="t"><thead><tr><th>الزبون</th><th>الطلبات</th><th>المجموع</th></tr></thead><tbody>${top.map(c => `<tr><td>${esc(c.name)}<div class="mute ltr" style="font-size:12px;text-align:start">${esc(c.phone)}</div></td><td>${c.n}</td><td class="n">${esc(money(c.t))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">لا توجد بيانات</div>'}</div>
+    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">أداء المجهّزين</h3>${driverTable(rows)}</div>
+    <div class="card"><h3 style="font-size:17px;margin-bottom:10px">أكثر الزبائن شراءً</h3>${top.length ? `<table class="t"><thead><tr><th>الزبون</th><th>الطلبات</th><th>المجموع</th></tr></thead><tbody>${top.map(c => `<tr><td>${esc(c.name)} ${levelTag((lvMap[c.phone] || {}).level, 1)}<div class="mute ltr" style="font-size:12px;text-align:start">${esc(c.phone)}</div></td><td>${c.n}</td><td class="n">${esc(money(c.t))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">لا توجد بيانات</div>'}</div>
     <div class="actions"><button class="btn ghost" id="rCsv">${ic('download')} تنزيل ملف Excel</button><button class="btn line" id="rShare">${ic('share')} مشاركة الملخص</button></div>`;
   const byDrv = Object.values(rows.reduce((acc, o) => { const k = o.driverUid; acc[k] = acc[k] || { name: driverName(o), n: 0, t: 0 }; acc[k].n++; acc[k].t += Number(o.amount) || 0; return acc; }, {}));
   const summary = `تقرير التوصيل - ${SHOP}\n${R.label}\nإجمالي المبيعات: ${money(total)}\nعدد الفواتير: ${n}\nعدد الزبائن: ${uniq}${newCust !== null ? `\nزبائن جدد: ${newCust}` : ''}\n` +
@@ -896,122 +1300,6 @@ VIEWS.reports = async v => {
   body.querySelector('#rCsv').onclick = () => rows.length ? exportCSV(rows, `almaya-${m}-${dayKey(R.s)}.csv`) : toast('لا توجد فواتير للتنزيل');
   body.querySelector('#rShare').onclick = () => shareText(summary);
 };
-
-/* ---------------- view: customers ---------------- */
-async function loadCustomers(force) {
-  if (!force && S.customers && Date.now() - S.customersAt < 180000) return S.customers;
-  const [cs, st] = await Promise.all([getDocs(collection(db, 'customers')), getDocs(collection(db, 'customerStats'))]);
-  const map = {};
-  cs.docs.forEach(d => map[d.id] = { phone: d.id, ...d.data() });
-  st.docs.forEach(d => { const x = d.data(); map[d.id] = { phone: d.id, name: x.name, ...(map[d.id] || {}), count: x.count || 0, total: x.total || 0, lastAt: x.lastAt }; });
-  const f = Number(S.settings.overdueFactor) || 1.5, single = Number(S.settings.singleDays) || 30, now = Date.now();
-  const list = Object.values(map).filter(c => c.count > 0).map(c => {
-    const last = toDate(c.lastAt), first = toDate(c.firstAt);
-    const since = last ? daysAgo(last) : 0;
-    let usual = null, due = single;
-    if (c.count >= 2 && first && last && last > first) { usual = Math.max(1, (last - first) / DAY / (c.count - 1)); due = Math.max(usual * f, usual + 2); }
-    const contacted = toDate(c.contactedAt);
-    const recentContact = contacted && last && contacted > last && (now - contacted) < 7 * DAY;
-    const late = Math.round(since - due);
-    return { ...c, last, since, usual, late, overdue: late > 0 && !recentContact, contacted };
-  });
-  S.customers = list; S.customersAt = Date.now();
-  return list;
-}
-
-VIEWS.customers = async (v, soft) => {
-  if (!can('customers')) return VIEWS.account(v);
-  if (!soft) v.innerHTML = `<div class="page-h"><h2>الزبائن</h2><button class="btn sm line" id="cRef">تحديث</button></div>
-    <div class="seg" id="cSeg"><button data-k="late">المتأخرون</button><button data-k="all">جميع الزبائن</button></div>
-    <div class="search">${ic('search')}<input class="in" id="cQ" placeholder="ابحث بالاسم أو الرقم أو المنطقة"></div>
-    <div id="cSortBox"></div><div id="cBody"><div class="spin"></div></div>`;
-  const body = v.querySelector('#cBody');
-  let list;
-  try { list = await loadCustomers(soft === 'force'); }
-  catch (e) { body.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
-  if (S.tab !== 'customers') return;
-  S.refresh = () => { S.customersAt = 0; VIEWS.customers(v, true); };
-  v.querySelector('#cRef').onclick = () => { body.innerHTML = '<div class="spin"></div>'; VIEWS.customers(v, 'force'); };
-  const seg = v.querySelector('#cSeg');
-  const lateN = list.filter(c => c.overdue).length;
-  seg.innerHTML = `<button data-k="late">المتأخرون (${lateN})</button><button data-k="all">جميع الزبائن (${list.length})</button>`;
-  seg.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.k === S.custMode); b.onclick = () => { S.custMode = b.dataset.k; VIEWS.customers(v, true); }; });
-  const sb = v.querySelector('#cSortBox');
-  sb.innerHTML = S.custMode === 'all' ? `<div class="filters" style="grid-template-columns:1fr"><select class="in" id="cSort">
-    <option value="last">ترتيب: آخر طلب</option><option value="count">ترتيب: الأكثر طلبات</option><option value="total">ترتيب: الأعلى قيمة</option></select></div>` : '';
-  const sortSel = sb.querySelector('#cSort');
-  if (sortSel) { sortSel.value = S.custSort || 'last'; sortSel.onchange = () => { S.custSort = sortSel.value; draw(); }; }
-  const qi = v.querySelector('#cQ'); qi.oninput = () => draw();
-  function card(c) {
-    const habit = c.usual ? `يطلب كل ${dayWord(Math.round(c.usual))} تقريباً` : 'طلب مرة واحدة';
-    return `<div class="card" style="padding:14px">
-      <div class="row" style="align-items:flex-start;gap:8px"><div><b>${esc(c.name || 'بدون اسم')}</b>
-        <div class="mute ltr" style="text-align:start;font-size:14px">${esc(c.phone)}</div>${c.address ? `<div class="mute" style="font-size:14px">${esc(c.address)}</div>` : ''}</div>
-        <div style="flex:none;text-align:end">${c.overdue ? `<span class="tag warn">متأخر ${esc(dayWord(c.late))}</span>` : (c.contacted && c.contacted > c.last ? '<span class="tag ok">تم التواصل</span>' : '')}</div></div>
-      <div class="mute" style="font-size:13px;margin-top:6px">آخر طلب ${esc(c.last ? relDay(c.last) : '—')} · ${esc(habit)} · ${c.count} طلب · ${esc(money(c.total))}</div>
-      <div class="actions">${contactButtons(c.phone, c.name)}${c.overdue ? `<button class="btn sm ghost" data-contact="${esc(c.phone)}">${ic('check')} تم التواصل</button>` : ''}<button class="btn sm line" data-cd="${esc(c.phone)}">التفاصيل</button></div></div>`;
-  }
-  let shown = [];
-  function draw() {
-    const qt = qi.value.trim(), qp = normPhone(qt);
-    let L = S.custMode === 'late' ? list.filter(c => c.overdue).sort((a, b) => b.late - a.late) : list.slice();
-    if (S.custMode === 'all') { const k = S.custSort || 'last'; L.sort((a, b) => k === 'count' ? b.count - a.count : k === 'total' ? b.total - a.total : (b.last || 0) - (a.last || 0)); }
-    if (qt) L = L.filter(c => (c.name || '').includes(qt) || (c.address || '').includes(qt) || (qp && c.phone.includes(qp)));
-    shown = L;
-    body.innerHTML = L.length ? L.slice(0, 150).map(card).join('') + (L.length > 150 ? `<p class="mute" style="text-align:center">يوجد ${L.length - 150} زبون إضافي، استخدم البحث</p>` : '')
-      : `<div class="empty">${S.custMode === 'late' ? 'لا يوجد زبائن متأخرون حالياً' : 'لا يوجد زبائن بعد'}</div>`;
-  }
-  draw();
-  if (!body.dataset.bound) {
-    body.dataset.bound = 1;
-    body.addEventListener('click', async e => {
-      const ct = e.target.closest('[data-contact]'), cd = e.target.closest('[data-cd]');
-      if (ct) {
-        try { await setDoc(doc(db, 'customers', ct.dataset.contact), { contactedAt: serverTimestamp(), contactedBy: S.user.uid }, { merge: true }); }
-        catch (x) { return toast(errMsg(x), 'bad'); }
-        const c = (S.customers || []).find(x => x.phone === ct.dataset.contact); if (c) { c.overdue = false; c.contacted = new Date(); }
-        toast('تم التسجيل، وسيظهر مجدداً إذا استمر تأخره', 'good'); VIEWS.customers(v, true);
-      }
-      if (cd) { const c = (S.customers || []).find(x => x.phone === cd.dataset.cd); if (c) customerDetail(c, v); }
-    });
-  }
-};
-
-function customerDetail(c, v) {
-  const showOrders = can('orders') || can('reports');
-  const s = sheet(`${sheetHead(c.name || c.phone)}
-    <dl class="kv"><dt>الهاتف</dt><dd class="ltr" style="text-align:start">${esc(c.phone)}</dd>
-      <dt>العنوان</dt><dd>${esc(c.address || '—')}</dd>
-      <dt>أول طلب</dt><dd>${esc(c.firstAt ? fmtDate(toDate(c.firstAt)) : '—')}</dd>
-      <dt>آخر طلب</dt><dd>${esc(c.last ? `${fmtDate(c.last)} (${relDay(c.last)})` : '—')}</dd>
-      <dt>عدد الطلبات</dt><dd>${c.count}</dd><dt>المجموع</dt><dd>${esc(money(c.total))}</dd>
-      ${c.usual ? `<dt>معدل الطلب</dt><dd>كل ${esc(dayWord(Math.round(c.usual)))} تقريباً</dd>` : ''}</dl>
-    <div class="actions">${contactButtons(c.phone, c.name)}<button class="btn sm ghost" data-a="edit">${ic('edit')} تعديل</button></div>
-    ${showOrders ? '<h3 style="font-size:17px;margin:16px 0 8px">آخر الطلبات</h3><div class="list" id="cdList"><div class="spin"></div></div>' : ''}`);
-  let rows = [];
-  if (showOrders) {
-    getDocs(query(collection(db, 'orders'), where('customerPhone', '==', c.phone), limit(60))).then(snap => {
-      rows = rowsOf(snap).sort((a, b) => tsOf(b) - tsOf(a)).slice(0, 30);
-      const l = s.el.querySelector('#cdList'); if (l) l.innerHTML = rows.map(o => orderItem(o, { driver: true, date: true })).join('') || '<div class="empty">لا توجد طلبات</div>';
-    }).catch(e => { const l = s.el.querySelector('#cdList'); if (l) l.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
-    bindOrderList(s.el, () => rows);
-  }
-  s.el.querySelector('[data-a="edit"]').onclick = () => {
-    s.close();
-    const e2 = sheet(`${sheetHead('تعديل بيانات الزبون')}<form id="fC">
-      <label class="f"><span>الاسم</span><input class="in" name="n" value="${esc(c.name)}"></label>
-      <label class="f"><span>العنوان</span><input class="in" name="a" value="${esc(c.address)}"></label>
-      <div class="err" id="cErr"></div><button class="btn full">حفظ</button></form>`);
-    const f = e2.el.querySelector('#fC');
-    f.onsubmit = async ev => {
-      ev.preventDefault();
-      try {
-        await setDoc(doc(db, 'customers', c.phone), { name: f.n.value.trim(), address: f.a.value.trim(), updatedAt: serverTimestamp(), updatedBy: S.user.uid }, { merge: true });
-        c.name = f.n.value.trim(); c.address = f.a.value.trim(); e2.close(); toast('تم الحفظ', 'good'); VIEWS.customers(v, true);
-      } catch (x) { f.querySelector('#cErr').textContent = errMsg(x); }
-    };
-  };
-}
 
 /* ---------------- view: chat ---------------- */
 const seenKey = () => 'almaya-chat-seen-' + (S.user && S.user.uid);
@@ -1045,8 +1333,8 @@ function drawMsgs() {
 function sizeChat() {
   const c = document.querySelector('.chat'), nav = document.querySelector('.nav'); if (!c || !nav) return;
   const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-  const top = c.getBoundingClientRect().top + window.scrollY;
-  c.style.height = Math.max(260, vh - top - nav.offsetHeight - 10) + 'px';
+  const top = c.getBoundingClientRect().top + window.scrollY, foot = document.getElementById('appFoot')?.offsetHeight || 0;
+  c.style.height = Math.max(260, vh - top - nav.offsetHeight - foot - 6) + 'px';
 }
 window.visualViewport?.addEventListener('resize', () => { if (S.tab === 'chat') { sizeChat(); const b = document.getElementById('msgs'); if (b) b.scrollTop = b.scrollHeight; } });
 window.addEventListener('resize', () => { if (S.tab === 'chat') sizeChat(); });
@@ -1084,7 +1372,7 @@ VIEWS.account = v => {
     <form class="card" id="fPw" novalidate><h3 style="font-size:17px;margin-bottom:12px">${ic('lock')} تغيير كلمة المرور</h3>
       ${pwField('pOld', 'كلمة المرور الحالية')}${pwField('pNew', 'كلمة المرور الجديدة', 'new-password')}${pwField('pNew2', 'تأكيد كلمة المرور الجديدة', 'new-password')}
       <div class="err" id="pErr" role="alert"></div><button class="btn full">تغيير كلمة المرور</button></form>
-    <button class="btn line full" id="aOut">${ic('logout')} تسجيل الخروج</button>${credit()}`;
+    <button class="btn line full" id="aOut">${ic('logout')} تسجيل الخروج</button>`;
   v.querySelector('#aInst')?.addEventListener('click', installHelp);
   v.querySelector('#aOut').onclick = async () => { if (await ask('هل تريد تسجيل الخروج؟', 'تسجيل الخروج')) signOut(auth); };
   const f = v.querySelector('#fPw'); bindEyes(f);
@@ -1116,11 +1404,11 @@ VIEWS.users = async v => {
   const item = u => `<button class="item" data-uid="${esc(u.id)}"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span>
     <span class="main"><span class="t">${esc(u.name)}</span><span class="s ltr" style="text-align:start">@${esc(u.username)}</span></span>
     <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="tag ${u.role === 'driver' ? '' : 'red'}">${esc(ROLE[u.role])}</span>
-    <span class="tag ${u.active ? 'ok' : 'warn'}">${u.active ? 'فعّال' : 'موقوف'}</span></span></button>`;
+    <span class="tag ${u.active ? 'ok' : 'warn'}">${u.active ? 'فعّال' : 'موقوف'}</span>${u.role === 'driver' && Object.values(u.perms || {}).some(Boolean) ? '<span class="tag">+ صلاحيات</span>' : ''}</span></button>`;
   const body = v.querySelector('#uBody');
   const admins = all.filter(u => u.role !== 'driver'), drivers = all.filter(u => u.role === 'driver');
   body.innerHTML = `<h3 style="font-size:16px;margin:4px 0 8px" class="mute">الإدارة</h3><div class="list">${admins.map(item).join('')}</div>
-    <h3 style="font-size:16px;margin:18px 0 8px" class="mute">موظفو التوصيل (${drivers.length})</h3><div class="list">${drivers.map(item).join('') || '<div class="empty">لا يوجد موظفون بعد. اضغط «حساب جديد»</div>'}</div>`;
+    <h3 style="font-size:16px;margin:18px 0 8px" class="mute">المجهّزون (${drivers.length})</h3><div class="list">${drivers.map(item).join('') || '<div class="empty">لا يوجد موظفون بعد. اضغط «حساب جديد»</div>'}</div>`;
   body.addEventListener('click', e => { const b = e.target.closest('[data-uid]'); if (b) userSheet(S.users[b.dataset.uid], v); });
 };
 
@@ -1134,11 +1422,11 @@ function addUser(v) {
     <label class="f"><span>الاسم</span><input class="in" name="n" required></label>
     <label class="f"><span>اسم المستخدم (بأحرف إنجليزية)</span><input class="in ltr" name="u" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ahmad" required></label>
     <label class="f"><span>كلمة المرور</span><input class="in ltr" name="p" type="text" autocomplete="off" required placeholder="6 أحرف على الأقل"></label>
-    ${isOwner() ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver">موظف توصيل</option><option value="admin">إدارة</option></select></label>
-      <div id="pWrap" class="hide"><p class="mute" style="margin:0 0 4px">صلاحيات حساب الإدارة:</p>${permsBoxes({ reports: true, orders: true, customers: true })}</div>` : ''}
+    ${isOwner() ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver">مجهّز</option><option value="admin">إدارة</option></select></label>
+      <div id="pWrap"><p class="mute" style="margin:0 0 4px">صلاحيات إضافية (اختياري):</p>${permsBoxes({})}</div>` : ''}
     <div class="err" id="uErr" role="alert"></div><button class="btn full" id="uBtn">إنشاء الحساب</button></form>`);
   const f = s.el.querySelector('#fU');
-  f.r?.addEventListener('change', () => f.querySelector('#pWrap').classList.toggle('hide', f.r.value !== 'admin'));
+  f.r?.addEventListener('change', () => { if (f.r.value === 'admin' && !f.querySelector('input[name=perm]:checked')) ['reports', 'orders', 'customers'].forEach(k => { const x = f.querySelector(`input[name=perm][value=${k}]`); if (x) x.checked = true; }); });
   f.onsubmit = async e => {
     e.preventDefault();
     const name = f.n.value.trim(), u = f.u.value.trim().toLowerCase(), p = f.p.value, role = f.r ? f.r.value : 'driver';
@@ -1152,7 +1440,7 @@ function addUser(v) {
       const cred = await createUserWithEmailAndPassword(ca, emailOf(u), p);
       const uid = cred.user.uid; await signOut(ca).catch(() => {});
       const data = { name, username: u, role, active: true, createdAt: serverTimestamp(), createdBy: S.user.uid };
-      if (role === 'admin') data.perms = readPerms(f);
+      if (isOwner()) data.perms = readPerms(f);
       await setDoc(doc(db, 'users', uid), data);
       s.close();
       sheet(`${sheetHead('تم إنشاء الحساب')}<p>أرسل بيانات الدخول إلى <b>${esc(name)}</b>:</p>
@@ -1171,7 +1459,7 @@ function userSheet(u, v) {
     <dl class="kv"><dt>اسم المستخدم</dt><dd class="ltr" style="text-align:start">${esc(u.username)}</dd><dt>نوع الحساب</dt><dd>${esc(ROLE[u.role])}</dd>
       <dt>الحالة</dt><dd>${u.active ? '<span class="tag ok">فعّال</span>' : '<span class="tag warn">موقوف</span>'}</dd>
       <dt>تاريخ الإنشاء</dt><dd>${esc(u.createdAt ? fmtDate(toDate(u.createdAt)) : '—')}</dd></dl>
-    ${u.role === 'admin' ? `<p class="mute" style="margin:0 0 6px">الصلاحيات:</p><div class="list" style="gap:4px;margin-bottom:10px">${PERMS.filter(([k]) => (u.perms || {})[k]).map(([, l]) => `<span class="tag red" style="align-self:flex-start">${esc(l)}</span>`).join('') || '<span class="mute">لا توجد صلاحيات</span>'}</div>` : ''}
+    ${u.role !== 'owner' ? `<p class="mute" style="margin:0 0 6px">الصلاحيات الإضافية:</p><div class="list" style="gap:4px;margin-bottom:10px">${PERMS.filter(([k]) => (u.perms || {})[k]).map(([, l]) => `<span class="tag red" style="align-self:flex-start">${esc(l)}</span>`).join('') || '<span class="mute">لا توجد صلاحيات</span>'}</div>` : ''}
     ${m ? `<div class="actions">
       <button class="btn ${u.active ? 'ghost' : 'ok'}" data-a="toggle">${ic(u.active ? 'snow' : 'check')} ${u.active ? 'تجميد الحساب' : 'تفعيل الحساب'}</button>
       <button class="btn line" data-a="edit">${ic('edit')} تعديل</button></div>
@@ -1199,16 +1487,15 @@ function editUser(u, v) {
   const owner = isOwner();
   const s = sheet(`${sheetHead('تعديل ' + u.name)}<form id="fEU">
     <label class="f"><span>الاسم</span><input class="in" name="n" value="${esc(u.name)}"></label>
-    ${owner ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver" ${u.role === 'driver' ? 'selected' : ''}>موظف توصيل</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>إدارة</option></select></label>
-      <div id="pWrap" class="${u.role === 'admin' ? '' : 'hide'}"><p class="mute" style="margin:0 0 4px">صلاحيات حساب الإدارة:</p>${permsBoxes(u.perms || {})}</div>` : ''}
+    ${owner ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver" ${u.role === 'driver' ? 'selected' : ''}>مجهّز</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>إدارة</option></select></label>
+      <div id="pWrap"><p class="mute" style="margin:0 0 4px">الصلاحيات الإضافية (يبقى نوع الحساب كما هو):</p>${permsBoxes(u.perms || {})}</div>` : ''}
     <div class="err" id="euErr"></div><button class="btn full">حفظ</button></form>`);
   const f = s.el.querySelector('#fEU');
-  f.r?.addEventListener('change', () => f.querySelector('#pWrap').classList.toggle('hide', f.r.value !== 'admin'));
   f.onsubmit = async e => {
     e.preventDefault();
     const name = f.n.value.trim(); if (!name) return f.querySelector('#euErr').textContent = 'يرجى إدخال الاسم';
     const data = { name, updatedAt: serverTimestamp() };
-    if (owner) { data.role = f.r.value; data.perms = data.role === 'admin' ? readPerms(f) : {}; }
+    if (owner) { data.role = f.r.value; data.perms = readPerms(f); }
     try { await updateDoc(doc(db, 'users', u.id), data); s.close(); toast('تم الحفظ', 'good'); S.usersAt = 0; VIEWS.users(v); }
     catch (x) { f.querySelector('#euErr').textContent = errMsg(x); }
   };
@@ -1220,10 +1507,10 @@ VIEWS.settings = v => {
   const st = S.settings, link = location.origin + location.pathname;
   v.innerHTML = `<div class="page-h"><h2>الإعدادات</h2></div>
   <div class="card"><h3 style="font-size:17px;margin-bottom:10px">ملخص عام</h3>
-    <div class="stats" id="sAgg" style="margin-bottom:10px">
-      <div class="stat"><small>مبيعات هذا الشهر</small><b data-k="mt">...</b></div><div class="stat"><small>فواتير هذا الشهر</small><b data-k="mn">...</b></div>
-      <div class="stat"><small>مبيعات هذا الأسبوع</small><b data-k="wt">...</b></div><div class="stat"><small>فواتير هذا الأسبوع</small><b data-k="wn">...</b></div>
-      <div class="stat"><small>إجمالي الزبائن</small><b data-k="c">...</b></div><div class="stat"><small>الموظفون النشطون</small><b data-k="u">...</b></div></div>
+    <div class="tiles" id="sAgg" style="margin-bottom:10px">
+      <div class="tile"><small>مبيعات هذا الشهر</small><b data-k="mt">...</b></div><div class="tile"><small>فواتير هذا الشهر</small><b data-k="mn">...</b></div>
+      <div class="tile"><small>مبيعات هذا الأسبوع</small><b data-k="wt">...</b></div><div class="tile"><small>فواتير هذا الأسبوع</small><b data-k="wn">...</b></div>
+      <div class="tile"><small>إجمالي الزبائن</small><b data-k="c">...</b></div><div class="tile"><small>الحسابات النشطة</small><b data-k="u">...</b></div></div>
     <button class="btn ghost full" id="sRep">${ic('chart')} التقارير التفصيلية</button></div>
   <form class="card" id="fS">
     <div class="grid2"><label class="f"><span>العملة</span><input class="in" name="c" value="${esc(st.currency)}" placeholder="د.ع"></label>
@@ -1232,7 +1519,12 @@ VIEWS.settings = v => {
       <option value="1.3">مبكراً: عند تأخر بسيط عن معدله المعتاد</option><option value="1.5">متوسط: عند تأخره بنصف مدته المعتادة</option><option value="2">متساهل: عند مرور ضعف مدته المعتادة</option></select></label>
     <label class="f"><span>بعد كم يوماً يُعتبر الزبون الذي طلب مرة واحدة متأخراً؟</span><input class="in ltr" name="sd" inputmode="numeric" value="${esc(st.singleDays)}"></label>
     <label class="check"><input type="checkbox" name="rp" ${st.requirePhoto ? 'checked' : ''}>صورة الفاتورة إجبارية</label>
+    <label class="check"><input type="checkbox" name="rc" ${st.requireCourier ? 'checked' : ''}>اسم السوّاق إجباري في الفاتورة</label>
     <div class="err" id="sErr"></div><button class="btn full">حفظ الإعدادات</button></form>
+  <div class="card"><h3 style="font-size:17px;margin-bottom:6px">${ic('truck')} السوّاقون</h3>
+    <p class="mute" style="margin:0 0 10px">أسماء السوّاقين تظهر للمجهّز عند حفظ الفاتورة ليختار منها من استلم الطلب.</p>
+    <div class="chips" id="cList"></div>
+    <div class="row" style="margin-top:10px"><input class="in" id="cNew" placeholder="اسم السوّاق"><button type="button" class="btn" id="cAdd" style="flex:none">${ic('plus')} إضافة</button></div></div>
   <div class="card"><h3 style="font-size:17px;margin-bottom:6px">رابط التطبيق للموظفين</h3><p class="mute ltr" style="text-align:start;overflow-wrap:anywhere;margin:0 0 10px">${esc(link)}</p>
     <button class="btn ghost full" id="sLink">${ic('share')} مشاركة الرابط</button></div>
   <div class="card"><h3 style="font-size:17px;margin-bottom:6px">تنظيف صور الفواتير القديمة</h3>
@@ -1242,8 +1534,15 @@ VIEWS.settings = v => {
   const box = v.querySelector('#sAgg'), put = (k, val) => { const el = box.querySelector(`[data-k="${k}"]`); if (el) el.textContent = val; };
   v.querySelector('#sRep').onclick = () => go('reports');
   periodTotals().then(t => { if (!t) return; put('mt', money(t.m.t || 0)); put('mn', num(t.m.n || 0)); put('wt', money(t.w.t || 0)); put('wn', num(t.w.n || 0)); });
-  getCountFromServer(collection(db, 'customerStats')).then(x => put('c', num(x.data().count))).catch(() => put('c', '—'));
+  getCountFromServer(collection(db, 'customers')).then(x => put('c', num(x.data().count))).catch(() => put('c', '—'));
   loadUsers().then(us => put('u', num(Object.values(us).filter(u => u.active && !u.deleted).length)));
+  const cl = v.querySelector('#cList'), cNew = v.querySelector('#cNew');
+  const drawC = () => { const L = S.settings.couriers || []; cl.innerHTML = L.length ? L.map((c, i) => `<span class="chip">${esc(c)}<button type="button" data-ci="${i}" aria-label="حذف ${esc(c)}">${ic('x')}</button></span>`).join('') : '<span class="mute">لا يوجد سوّاقون بعد</span>'; };
+  const saveC = async L => { try { await setDoc(doc(db, 'meta', 'settings'), { couriers: L }, { merge: true }); S.settings.couriers = L; drawC(); } catch (x) { toast(errMsg(x), 'bad'); } };
+  drawC();
+  v.querySelector('#cAdd').onclick = () => { const n = cNew.value.trim(); if (!n) return; const L = [...(S.settings.couriers || [])]; if (!L.includes(n)) L.push(n); cNew.value = ''; saveC(L); };
+  cNew.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); v.querySelector('#cAdd').click(); } };
+  cl.onclick = e => { const b = e.target.closest('[data-ci]'); if (!b) return; const L = [...(S.settings.couriers || [])]; L.splice(Number(b.dataset.ci), 1); saveC(L); };
   const f = v.querySelector('#fS');
   f.of.value = String(st.overdueFactor);
   if (!f.of.value) f.of.value = '1.5';
@@ -1251,7 +1550,7 @@ VIEWS.settings = v => {
     e.preventDefault();
     const sd = parseInt(latin(f.sd.value), 10);
     try {
-      await setDoc(doc(db, 'meta', 'settings'), { currency: f.c.value.trim(), countryCode: normPhone(f.cc.value), overdueFactor: Number(f.of.value), singleDays: sd > 0 ? sd : 30, requirePhoto: f.rp.checked }, { merge: true });
+      await setDoc(doc(db, 'meta', 'settings'), { currency: f.c.value.trim(), countryCode: normPhone(f.cc.value), overdueFactor: Number(f.of.value), singleDays: sd > 0 ? sd : 30, requirePhoto: f.rp.checked, requireCourier: f.rc.checked }, { merge: true });
       S.customersAt = 0; toast('تم حفظ الإعدادات', 'good');
     } catch (x) { f.querySelector('#sErr').textContent = errMsg(x); }
   };

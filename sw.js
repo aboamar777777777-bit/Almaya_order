@@ -1,7 +1,7 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف
-const CACHE = 'almaya-v2';
-const SHELL = ['./', 'index.html', 'app.js', 'config.js', 'firebase.js', 'manifest.json',
-  'logo.png', 'mark.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
+const CACHE = 'almaya-v3';
+const SHELL = ['./', 'index.html', 'app.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json',
+  'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,7 +16,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  const heavy = /firebase\.js$|\.png$/.test(url.pathname);
+  const heavy = /firebase-sdk-[^/]*\.js$|xlsx-reader\.js$|\.png$/.test(url.pathname);
   if (heavy) {
     // الملفات الكبيرة: من الكاش أولاً
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
