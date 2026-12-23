@@ -15,6 +15,9 @@ const $app = document.getElementById('app');
 
 /* ---------------- helpers ---------------- */
 const ICONS = {
+  barcode: '<path d="M4 5v14M7.5 5v14M10 5v14M13.5 5v14M17 5v14M20 5v14"/>',
+  print: '<path d="M7 9V3.5h10V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
+  file: '<path d="M14 3.5H6.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h5.5M8.5 13h7M8.5 16.5h7"/>',
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2M14 18v2M17 17h3v3h-3"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5L5 20"/>',
   star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
@@ -90,7 +93,7 @@ const compact = n => { n = Number(n) || 0; if (Math.abs(n) >= 1e6) return `${(n 
 const sum = rows => rows.reduce((a, o) => a + (Number(o.amount) || 0), 0);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير' : 'مساء الخير'; };
-const ROLE = { owner: 'المطوّر', admin: 'إدارة', driver: 'مجهّز', stock: 'مسؤول المخزن' };
+const ROLE = { owner: 'المطوّر', admin: 'إدارة', driver: 'مجهّز', stock: 'مسؤول المخزن', offers: 'مسؤول العروض' };
 const PERMS = [
   ['reports', 'عرض التقارير والمبيعات'],
   ['orders', 'عرض جميع الفواتير وصورها'],
@@ -98,6 +101,7 @@ const PERMS = [
   ['importExport', 'استيراد وتصدير الزبائن (Excel)'],
   ['stock', 'إدارة منتجات الفريش والمخزون'],
   ['spaces', 'إدارة فرص الاستثمار والمهتمين'],
+  ['offers', 'صانع العروض (الفلايرات وكشوف الأسعار)'],
   ['editOrders', 'تعديل الفواتير وحذفها'],
   ['users', 'إضافة حسابات المجهّزين وتجميدها'],
   ['chatMod', 'حذف الرسائل من المحادثة']
@@ -123,9 +127,9 @@ const S = {
   users: {}, usersAt: 0, customers: null, customersAt: 0, draftPhoto: null, cust: null,
   mineMode: 'today', repMode: 'day', custMode: 'late', custLevel: 0, installEvt: null, refresh: null, agg: null
 };
-const can = p => !!S.profile && (S.profile.role === 'owner' || (['admin', 'driver', 'stock'].includes(S.profile.role) && !!(S.profile.perms || {})[p]) || (p === 'stock' && S.profile.role === 'stock'));
+const can = p => !!S.profile && (S.profile.role === 'owner' || (['admin', 'driver', 'stock', 'offers'].includes(S.profile.role) && !!(S.profile.perms || {})[p]) || (p === 'stock' && S.profile.role === 'stock') || (p === 'offers' && S.profile.role === 'offers'));
 const isOwner = () => S.profile?.role === 'owner';
-const isStaffAdmin = () => S.profile && !['driver', 'stock'].includes(S.profile.role);
+const isStaffAdmin = () => S.profile && !['driver', 'stock', 'offers'].includes(S.profile.role);
 const driverName = o => S.users[o.driverUid]?.name || o.driverName || '—';
 const waLink = (phone, text) => {
   let p = normPhone(phone); const cc = normPhone(S.settings.countryCode);
@@ -299,6 +303,7 @@ function renderSetup() {
 function stopData() { S.unsubs.forEach(u => { try { u(); } catch (e) {} }); S.unsubs = []; }
 function stopSession() {
   stopData();
+  stopOfferSub(); S.offerSet = null; S.offerData = null;
   if (S.unsubProfile) { S.unsubProfile(); S.unsubProfile = null; }
   Object.assign(S, { agg: null, fresh: [], freshSeen: null, catalog: null, prefill: null, profile: null, shellKey: null, tab: null, messages: [], myToday: [], allToday: null, users: {}, usersAt: 0, customers: null, customersAt: 0, draftPhoto: null, settings: { ...DEFAULTS }, settingsLoaded: false });
 }
@@ -376,16 +381,24 @@ async function loadUsers(force) {
 const TAB_INFO = {
   home: ['الرئيسية', 'home'], new: ['فاتورة', 'plus'], mine: ['فواتيري', 'receipt'], orders: ['الفواتير', 'receipt'],
   reports: ['التقارير', 'chart'], customers: ['الزبائن', 'users'], chat: ['المحادثة', 'chat'], account: ['حسابي', 'user'],
-  fresh: ['الفريش', 'basket'], stock: ['المخزون', 'box'], spaces: ['فرص الاستثمار', 'store']
+  fresh: ['الفريش', 'basket'], stock: ['المخزون', 'box'], spaces: ['فرص الاستثمار', 'store'], offers: ['صانع العروض', 'tag']
 };
 function tabCandidates() {
   const T = [];
   const viewAll = can('reports') || can('orders');
-  if (S.profile.role === 'stock') {
+  if (S.profile.role === 'offers') {
+    T.push('offers', 'chat');
+    if (viewAll) T.push('home');
+    if (can('reports')) T.push('reports');
+    if (can('stock')) T.push('stock');
+    if (can('spaces')) T.push('spaces');
+    T.push('account');
+  } else if (S.profile.role === 'stock') {
     T.push('stock', 'fresh', 'chat');
     if (viewAll) T.push('home');
     if (can('reports')) T.push('reports');
     T.push('customers');
+    if (can('offers')) T.push('offers');
     if (can('spaces')) T.push('spaces');
     T.push('account');
   } else if (S.profile.role === 'driver') {
@@ -394,6 +407,7 @@ function tabCandidates() {
     if (can('orders')) T.push('orders');
     if (can('reports')) T.push('reports');
     if (can('stock')) T.push('stock');
+    if (can('offers')) T.push('offers');
     if (can('spaces')) T.push('spaces');
     T.push('account');
   } else {
@@ -403,6 +417,7 @@ function tabCandidates() {
     T.push('customers', 'chat');
     if (can('orders')) T.push('orders');
     if (can('stock')) T.push('stock');
+    if (can('offers')) T.push('offers');
     if (can('spaces')) T.push('spaces');
     T.push('new', 'mine', 'account');
   }
@@ -1866,6 +1881,653 @@ function spaceForm(x, v) {
     } catch (x2) { toast(errMsg(x2), 'bad'); }
   });
 }
+
+/* ---------------- offers maker (صانع العروض) ---------------- */
+const OSEC = [
+  ['meat', 'الملحمة', 'لحوم طازجة يومياً', '#fbf1ec'],
+  ['veg', 'الخضار', 'خضار وفواكه طازجة', '#eef5e8'],
+  ['deli', 'الديلي', 'أجبان وألبان ولحوم باردة', '#fcf4df'],
+  ['nuts', 'الكرزات', 'مكسرات وكرزات محمّصة', '#f6eee4'],
+  ['food', 'المواد الغذائية', 'مواد غذائية وبقالة', '#f5f1ec'],
+  ['sweets', 'الحلويات', 'حلويات وشوكولاتة وبسكويت', '#fbeef2'],
+  ['clean', 'المنظفات', 'منظفات ومواد تنظيف', '#ecf3f8']
+];
+const OSEC_MAP = Object.fromEntries(OSEC.map((s, i) => [s[0], { key: s[0], name: s[1], sub: s[2], tint: s[3], i }]));
+const OUNITS = ['كغم', 'قطعة', 'علبة', 'كيس', 'حزمة', 'لتر', 'باكيت', 'كارتون'];
+const OTHEMES = [['auto', 'تلقائي حسب تاريخ العرض'], ['xmas', 'عيد الميلاد ورأس السنة'], ['ramadan', 'رمضان'], ['eid', 'العيد'], ['national', 'اليوم الوطني'], ['none', 'بدون زينة']];
+const IQ_MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+const iqDate = k => { const d = keyToDate(k); return `${d.getDate()} ${IQ_MONTHS[d.getMonth()]}`; };
+const discPct = (a, b) => a > 0 ? Math.round((a - b) / a * 100) : 0;
+const okBarcode = s => /^[0-9A-Za-z-]{3,30}$/.test(s);
+
+function offerTheme(set) {
+  if (set.theme && set.theme !== 'auto') return set.theme;
+  const s = window.AlmayaSeason ? window.AlmayaSeason.get({ on: true, shift: (S.catalog || {}).seasonShift || 0, date: keyToDate(set.from || dayKey()) }) : null;
+  if (!s) return 'none';
+  if (s.key === 'xmas' || s.key === 'newyear') return 'xmas';
+  if (s.key === 'ramadan') return 'ramadan';
+  if (s.key === 'eidfitr' || s.key === 'eidadha') return 'eid';
+  if (s.key === 'national') return 'national';
+  return 'none';
+}
+const THEME_TEXT = {
+  xmas: ['عروض الأعياد', 'عيد ميلاد مجيد · وكل عام وأنتم بخير'],
+  ramadan: ['عروض رمضان', 'رمضان كريم · تقبّل الله صيامكم'],
+  eid: ['عروض العيد', 'عيدكم مبارك · وكل عام وأنتم بخير'],
+  national: ['عروض اليوم الوطني', 'كل عام والعراق بخير'],
+  none: ['عروض الأسبوع', 'أسعار مميّزة لفترة محدودة']
+};
+const setLabel = set => set.label || THEME_TEXT[offerTheme(set)][0];
+const setSub = set => set.sub || THEME_TEXT[offerTheme(set)][1];
+
+/* images (one per barcode, reused in later offers) */
+const OIMG = {};
+async function offerImg(bc, v) {
+  if (!bc || !v) return null;
+  const k = bc + ':' + v;
+  if (OIMG[k]) return OIMG[k];
+  const d = await getDoc(doc(db, 'offerImages', bc)).catch(() => null);
+  const src = d && d.exists() && /^data:image\//.test(d.data().img || '') ? d.data().img : null;
+  if (src) OIMG[k] = src;
+  return src;
+}
+function offerThumbs(root) {
+  root.querySelectorAll('[data-oimg]').forEach(el => offerImg(el.dataset.oimg, el.dataset.v).then(src => { if (src) { el.innerHTML = ''; const im = document.createElement('img'); im.alt = ''; im.src = src; el.appendChild(im); } }));
+}
+
+/* ---------- list of offer sets ---------- */
+VIEWS.offers = async (v, soft) => {
+  if (!can('offers')) return VIEWS.account(v);
+  if (S.offerSet) return offerSetView(v, soft);
+  v.innerHTML = `<div class="page-h"><h2>صانع العروض</h2><button class="btn sm" id="oNew">${ic('plus')} عرض جديد</button></div>
+    <p class="mute" style="margin:-6px 0 12px">أدخل أصناف العرض بالباركود والأسعار، ثم اطبع الفلاير وكشف تغيير الأسعار.</p><div id="oList"><div class="spin"></div></div>`;
+  v.querySelector('#oNew').onclick = () => offerSetForm(null, v);
+  let rows;
+  try { rows = rowsOf(await getDocs(query(collection(db, 'offerSets'), orderBy('createdAt', 'desc'), limit(30)))); }
+  catch (e) { v.querySelector('#oList').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
+  if (S.tab !== 'offers' || S.offerSet) return;
+  const today = dayKey();
+  const st = s => s.to < today ? ['منتهي', ''] : s.from > today ? ['قادم', 'warn'] : ['ساري الآن', 'ok'];
+  v.querySelector('#oList').innerHTML = rows.length ? `<div class="list">${rows.map(s => `<button class="item" data-set="${esc(s.id)}"><span class="avatar" style="background:var(--red-s);color:var(--red)">${ic('tag')}</span>
+    <span class="main"><span class="t">${esc(setLabel(s))}${s.name ? ' · ' + esc(s.name) : ''}</span><span class="s">من ${esc(iqDate(s.from))} لغاية ${esc(iqDate(s.to))} · ${num(s.count || 0)} صنف</span></span>
+    <span class="tag ${st(s)[1]}">${st(s)[0]}</span></button>`).join('')}</div>`
+    : `<div class="empty">${ic('tag')}<p style="font-weight:800;font-size:18px;margin:8px 0 4px;color:var(--ink)">لا توجد عروض بعد</p>اضغط «عرض جديد» وابدأ بإدخال الأصناف.</div>`;
+  v.querySelector('#oList').onclick = e => { const b = e.target.closest('[data-set]'); if (b) { S.offerSet = b.dataset.set; S.offerSec = 'all'; VIEWS.offers(v); } };
+};
+
+function offerSetForm(set, v) {
+  const edit = !!set, today = dayKey();
+  set = set || { from: today, to: dayKey(addDays(new Date(), 7)), theme: 'auto', showLogo: true };
+  const s = sheet(`${sheetHead(edit ? 'تعديل العرض' : 'عرض جديد')}<form id="fOS">
+    <label class="f"><span>اسم داخلي (اختياري، لا يُطبع)</span><input class="in" name="nm" maxlength="60" value="${esc(set.name || '')}" placeholder="مثلاً: عروض الأسبوع الأول"></label>
+    <div class="row"><label class="f"><span>من تاريخ</span><input class="in ltr" type="date" name="fr" value="${esc(set.from)}" required></label><label class="f"><span>لغاية تاريخ</span><input class="in ltr" type="date" name="to" value="${esc(set.to)}" required></label></div>
+    <label class="f"><span>زينة الفلاير</span><select class="in" name="th">${OTHEMES.map(([k, l]) => `<option value="${k}" ${k === (set.theme || 'auto') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="f"><span>العنوان الصغير فوق «عروض الماية»</span><input class="in" name="lb" maxlength="30" value="${esc(set.label || '')}" placeholder="${esc(setLabel(set))}"></label>
+    <label class="f"><span>سطر التهنئة</span><input class="in" name="sb" maxlength="60" value="${esc(set.sub || '')}" placeholder="${esc(setSub(set))}"></label>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="lg" ${set.showLogo !== false ? 'checked' : ''}>إظهار شعار الماية في كل الصفحات</label>
+    <div class="err" id="osErr"></div><button class="btn full">${ic('check')} ${edit ? 'حفظ' : 'إنشاء العرض'}</button>
+    ${edit ? `<button type="button" class="btn line full" id="osDel" style="margin-top:8px;color:var(--red)">${ic('trash')} حذف العرض</button>` : ''}</form>`);
+  const f = s.el.querySelector('#fOS');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const data = { name: f.nm.value.trim(), from: f.fr.value, to: f.to.value, theme: f.th.value, label: f.lb.value.trim(), sub: f.sb.value.trim(), showLogo: f.lg.checked, updatedAt: serverTimestamp() };
+    if (!data.from || !data.to || data.to < data.from) return f.querySelector('#osErr').textContent = 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية';
+    try {
+      if (edit) await updateDoc(doc(db, 'offerSets', set.id), data);
+      else { const ref = doc(collection(db, 'offerSets')); await setDoc(ref, { ...data, count: 0, createdBy: S.user.uid, createdByName: S.profile.name, createdAt: serverTimestamp() }); S.offerSet = ref.id; S.offerSec = 'all'; }
+      s.close(); VIEWS.offers(v);
+    } catch (x) { f.querySelector('#osErr').textContent = errMsg(x); }
+  };
+  s.el.querySelector('#osDel')?.addEventListener('click', async () => {
+    if (!(await ask('حذف هذا العرض وكل أصنافه؟', 'حذف', 'لا يمكن التراجع. صور الأصناف تبقى محفوظة للعروض القادمة.'))) return;
+    try {
+      const its = await getDocs(collection(db, 'offerSets', set.id, 'items'));
+      for (let i = 0; i < its.docs.length; i += 400) { const b = writeBatch(db); its.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
+      await deleteDoc(doc(db, 'offerSets', set.id));
+      s.close(); S.offerSet = null; toast('تم حذف العرض', 'good'); VIEWS.offers(v);
+    } catch (x) { toast(errMsg(x), 'bad'); }
+  });
+}
+
+/* ---------- one offer set ---------- */
+function stopOfferSub() { if (S.offerUnsub) { S.offerUnsub(); S.offerUnsub = null; } }
+async function offerSetView(v, soft) {
+  const id = S.offerSet;
+  if (!S.offerData || S.offerData.id !== id) {
+    stopOfferSub();
+    S.offerData = { id, set: null, items: [] };
+    v.innerHTML = '<div class="spin"></div>';
+    const d0 = S.offerData;
+    let gotItems = false, drawn = false;
+    const redraw = () => { if (S.tab === 'offers' && S.offerSet === id && d0.set && gotItems) { drawOfferSet(document.getElementById('view') || v, drawn); drawn = true; } };
+    const u1 = onSnapshot(doc(db, 'offerSets', id), s => { if (!s.exists()) { stopOfferSub(); S.offerSet = null; S.offerData = null; if (S.tab === 'offers') VIEWS.offers(v); return; } d0.set = { id, ...s.data() }; redraw(); }, e => toast(errMsg(e), 'bad'));
+    const u2 = onSnapshot(collection(db, 'offerSets', id, 'items'), q => { d0.items = rowsOf(q); gotItems = true; redraw(); }, e => toast(errMsg(e), 'bad'));
+    S.offerUnsub = () => { u1(); u2(); };
+    return;
+  }
+  if (S.offerData.set) drawOfferSet(v, soft);
+}
+function sortedItems(items) {
+  return [...items].sort((a, b) => ((OSEC_MAP[a.sec] || { i: 9 }).i - (OSEC_MAP[b.sec] || { i: 9 }).i) || ((a.addedAt || 0) - (b.addedAt || 0)));
+}
+function drawOfferSet(v, soft) {
+  const { set, items } = S.offerData;
+  if (!set) return;
+  const y = window.scrollY;
+  const all = sortedItems(items), sec = S.offerSec || 'all';
+  const shown = all.filter(it => sec === 'all' || (sec === 'warn' ? it.offer >= it.price || (it.cost && it.offer <= it.cost) : it.sec === sec));
+  const warn = all.filter(it => it.offer >= it.price || (it.cost && it.offer <= it.cost));
+  const avg = all.length ? Math.round(all.reduce((a, it) => a + discPct(it.price, it.offer), 0) / all.length) : 0;
+  const counts = Object.fromEntries(OSEC.map(s => [s[0], all.filter(it => it.sec === s[0]).length]));
+  if ((set.count || 0) !== all.length) updateDoc(doc(db, 'offerSets', set.id), { count: all.length }).catch(() => {});
+  v.innerHTML = `<button class="back-link" id="oBack">${ic('chevron')} كل العروض</button>
+    <div class="ohead"><div style="flex:1;min-width:0"><b>${esc(setLabel(set))}</b><span>من ${esc(iqDate(set.from))} لغاية ${esc(iqDate(set.to))}${set.name ? ' · ' + esc(set.name) : ''}</span></div><button class="icon-btn" id="oEdit" aria-label="تعديل العرض">${ic('sliders')}</button></div>
+    <div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>متوسط الخصم</small><b>${avg}%</b></div><div class="tile"><small>تنبيهات</small><b style="color:${warn.length ? 'var(--red)' : 'inherit'}">${warn.length}</b></div></div>
+    <button class="btn full oadd" id="oAdd">${ic('barcode')} إضافة صنف</button>
+    <div class="chips lvchips" id="oSec"><button class="lvf ${sec === 'all' ? 'on' : ''}" data-s="all">الكل (${all.length})</button>${OSEC.map(s => `<button class="lvf ${sec === s[0] ? 'on' : ''}" data-s="${s[0]}">${s[1]} (${counts[s[0]]})</button>`).join('')}${warn.length ? `<button class="lvf ${sec === 'warn' ? 'on' : ''}" data-s="warn" style="color:var(--red)">تنبيهات (${warn.length})</button>` : ''}</div>
+    <div class="list" id="oItems">${shown.map(it => {
+      const bad = it.offer >= it.price, loss = it.cost && it.offer <= it.cost, margin = it.cost ? it.offer - it.cost : null;
+      return `<button class="oitem ${bad || loss ? 'bad' : ''}" data-it="${esc(it.id)}">${it.imgV ? `<span class="thumb" data-oimg="${esc(it.barcode)}" data-v="${esc(it.imgV)}"></span>` : `<span class="thumb none">${ic('camera')}</span>`}
+        <span class="main"><span class="t">${it.hero ? `<span class="hero-star" aria-label="على الغلاف">${ic('star')}</span>` : ''}${esc(it.name)}</span>
+        <span class="s"><span class="ltr">${esc(it.barcode)}</span> · ${esc((OSEC_MAP[it.sec] || {}).name || '')} · ${esc(it.unit)}</span>
+        <span class="s"><s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%${margin != null ? ` · ربح ${num(margin)}` : ''}</span>
+        ${bad ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض ليس أقل من السعر العادي</span>' : loss ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض أقل من سعر الشراء أو يساويه</span>' : ''}</span></button>`;
+    }).join('') || `<div class="empty">${all.length ? 'لا توجد أصناف في هذا القسم' : 'لا توجد أصناف بعد. اضغط «إضافة صنف»'}</div>`}</div>
+    ${all.length ? `<div class="card oout"><h3>${ic('print')} الطباعة والتصدير</h3>
+      <button class="btn full" id="oFly">${ic('image')} الفلاير: معاينة وتنزيل PDF</button>
+      <div class="sgrid"><button class="btn sm line" id="oChg">${ic('file')} كشف تغيير الأسعار</button><button class="btn sm line" id="oRst">${ic('file')} كشف إرجاع الأسعار</button>
+      <button class="btn sm line" id="oXls">${ic('download')} الأسعار Excel</button><button class="btn sm line" id="oPub">${ic('upload')} نشر بصفحة العروض</button></div></div>` : ''}`;
+  if (soft) window.scrollTo(0, y);
+  offerThumbs(v);
+  S.refresh = () => drawOfferSet(v, true);
+  v.querySelector('#oBack').onclick = () => { stopOfferSub(); S.offerSet = null; S.offerData = null; VIEWS.offers(v); };
+  v.querySelector('#oEdit').onclick = () => offerSetForm(set, v);
+  v.querySelector('#oAdd').onclick = () => offerItemForm(null, v);
+  v.querySelector('#oSec').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { S.offerSec = b.dataset.s; drawOfferSet(v, true); } };
+  v.querySelector('#oItems').onclick = e => { const b = e.target.closest('[data-it]'); if (b) { const it = items.find(x => x.id === b.dataset.it); if (it) offerItemForm(it, v); } };
+  v.querySelector('#oFly')?.addEventListener('click', () => flyerPreview(set, all));
+  v.querySelector('#oChg')?.addEventListener('click', () => priceListPdf(set, all, 'change'));
+  v.querySelector('#oRst')?.addEventListener('click', () => priceListPdf(set, all, 'restore'));
+  v.querySelector('#oXls')?.addEventListener('click', () => priceCsv(set, all));
+  v.querySelector('#oPub')?.addEventListener('click', () => publishFlyer(set, all));
+}
+
+/* ---------- item form ---------- */
+function offerItemForm(it, v, keep) {
+  const edit = !!it, set = S.offerData.set;
+  it = it || { sec: keep?.sec || 'meat', unit: keep?.unit || 'كغم' };
+  let img = null, imgV = it.imgV || 0, removeImg = false, loaded = edit ? it.barcode : '';
+  const canScan = 'BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia;
+  const s = sheet(`${sheetHead(edit ? 'تعديل الصنف' : 'إضافة صنف')}<form id="fOI" novalidate>
+    <label class="f"><span>الباركود</span><div class="row" style="gap:8px"><input class="in ltr" name="bc" inputmode="numeric" autocomplete="off" value="${esc(it.barcode || '')}" ${edit ? 'readonly' : ''} placeholder="امسح أو اكتب الباركود">${canScan && !edit ? `<button type="button" class="btn line" id="oiScan" style="flex:none" aria-label="مسح بالكاميرا">${ic('camera')}</button>` : ''}</div></label>
+    <div id="oiHint" class="date-hint"></div>
+    <label class="f"><span>اسم الصنف (كما يُطبع)</span><input class="in" name="nm" maxlength="40" value="${esc(it.name || '')}" placeholder="مثلاً: لحم غنم بدون عظم"></label>
+    <p class="fsec" style="margin-top:4px">القسم</p>
+    <div class="chips" id="oiSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === it.sec ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
+    <label class="f" style="margin-top:12px"><span>الوحدة</span><select class="in" name="un">${OUNITS.map(u => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
+    <div class="row3"><label class="f"><span>سعر الشراء</span><input class="in ltr" name="co" inputmode="decimal" value="${esc(it.cost || '')}" placeholder="لا يُطبع"></label>
+      <label class="f"><span>سعر المبيع</span><input class="in ltr" name="pr" inputmode="decimal" value="${esc(it.price || '')}"></label>
+      <label class="f"><span>سعر العرض</span><input class="in ltr" name="of" inputmode="decimal" value="${esc(it.offer || '')}" style="border-color:var(--red)"></label></div>
+    <div id="oiCalc" class="oicalc"></div>
+    <button type="button" class="oimg-pick" id="oiImg">${it.imgV ? `<span data-oimg="${esc(it.barcode)}" data-v="${esc(it.imgV)}"><span class="spin"></span></span>` : `${ic('camera')}<span>صورة الصنف</span>`}</button>
+    <input type="file" id="oiFile" class="hide" accept="image/*">
+    <label class="check" style="margin-top:0"><input type="checkbox" name="hr" ${it.hero ? 'checked' : ''}>${ic('star')} إظهاره على الغلاف (4 أصناف كحد أقصى)</label>
+    <div class="err" id="oiErr"></div>
+    <div class="actions" style="margin-top:4px">${edit ? `<button class="btn" data-go="save">${ic('check')} حفظ</button><button type="button" class="btn line" id="oiDel" style="color:var(--red)">${ic('trash')} حذف</button>`
+      : `<button class="btn" data-go="next">${ic('plus')} حفظ والتالي</button><button class="btn line" data-go="save">حفظ وإغلاق</button>`}</div></form>`, () => stopScan());
+  const f = s.el.querySelector('#fOI'), q = id => s.el.querySelector('#' + id);
+  if (edit) offerThumbs(s.el);
+  let sec = it.sec;
+  q('oiSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; q('oiSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
+  const calc = () => {
+    const co = parseAmount(f.co.value), pr = parseAmount(f.pr.value), of = parseAmount(f.of.value), out = q('oiCalc');
+    if (!(pr > 0 && of > 0)) { out.innerHTML = ''; return; }
+    const parts = [`خصم <b>${discPct(pr, of)}%</b> · يوفّر الزبون ${num(pr - of)} د.ع`];
+    if (co > 0) parts.push(`ربحك بالعرض <b>${num(of - co)}</b> د.ع (${Math.round((of - co) / of * 100)}%)`);
+    const bad = of >= pr ? 'سعر العرض ليس أقل من سعر المبيع' : co > 0 && of <= co ? 'تنبيه: سعر العرض أقل من سعر الشراء أو يساويه' : '';
+    out.innerHTML = parts.join('<br>') + (bad ? `<div style="color:var(--red);font-weight:800;margin-top:4px">${bad}</div>` : '');
+    out.classList.toggle('bad', !!bad);
+  };
+  ['co', 'pr', 'of'].forEach(n => f[n].addEventListener('input', calc)); calc();
+  const lookup = async () => {
+    const bc = latin(f.bc.value).trim();
+    if (edit || !bc || bc === loaded || !okBarcode(bc)) return;
+    loaded = bc;
+    const dup = S.offerData.items.find(x => x.barcode === bc);
+    if (dup) { q('oiHint').innerHTML = `هذا الباركود موجود في العرض: <b>${esc(dup.name)}</b>. سيتم تحديثه عند الحفظ.`; fill(dup); return; }
+    try {
+      const d = await getDoc(doc(db, 'offerProducts', bc));
+      if (d.exists()) { fill(d.data()); q('oiHint').textContent = 'تمت تعبئة البيانات من آخر مرة. عدّل سعر العرض فقط إذا لزم.'; }
+      else q('oiHint').textContent = '';
+    } catch (e) {}
+  };
+  const fill = p => {
+    if (p.name) f.nm.value = p.name;
+    if (p.unit) f.un.value = p.unit;
+    if (p.cost) f.co.value = p.cost;
+    if (p.price) f.pr.value = p.price;
+    if (p.offer && !f.of.value) f.of.value = p.offer;
+    if (p.sec && OSEC_MAP[p.sec]) { sec = p.sec; q('oiSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x.dataset.sec === sec)); }
+    if (p.imgV && !img) { imgV = p.imgV; q('oiImg').innerHTML = `<span data-oimg="${esc(f.bc.value.trim())}" data-v="${esc(p.imgV)}"><span class="spin"></span></span>`; offerThumbs(q('oiImg')); }
+    calc();
+  };
+  f.bc.addEventListener('change', lookup); f.bc.addEventListener('blur', lookup);
+  f.bc.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookup().then(() => f.nm.value ? f.of.focus() : f.nm.focus()); } });
+  q('oiImg').onclick = () => q('oiFile').click();
+  q('oiFile').onchange = async () => {
+    const fl = q('oiFile').files[0]; if (!fl) return;
+    try { img = await drawImage(fl, 640, 640, 200000); removeImg = false; q('oiImg').innerHTML = `<img src="${img}" alt="">`; } catch (e) { toast('تعذّرت قراءة الصورة', 'bad'); }
+  };
+  let scanStream = null, scanTimer = 0;
+  function stopScan() { clearInterval(scanTimer); if (scanStream) scanStream.getTracks().forEach(t => t.stop()); scanStream = null; s.el.querySelector('.scanbox')?.remove(); }
+  q('oiScan')?.addEventListener('click', async () => {
+    if (scanStream) return stopScan();
+    try {
+      const det = new BarcodeDetector();
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const box = document.createElement('div'); box.className = 'scanbox';
+      box.innerHTML = '<video playsinline muted></video><span>وجّه الكاميرا نحو الباركود</span>';
+      q('oiHint').after(box);
+      const vid = box.querySelector('video'); vid.srcObject = scanStream; await vid.play();
+      scanTimer = setInterval(async () => {
+        try { const r = await det.detect(vid); if (r && r[0] && r[0].rawValue) { f.bc.value = r[0].rawValue.trim(); stopScan(); beep(); lookup().then(() => f.nm.value ? f.of.focus() : f.nm.focus()); } } catch (e) {}
+      }, 250);
+    } catch (e) { stopScan(); toast('لم نتمكن من فتح الكاميرا. اكتب الباركود يدوياً.', 'bad'); }
+  });
+  let go = 'save';
+  f.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { go = b.dataset.go; });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const err = q('oiErr'); err.textContent = '';
+    const bc = latin(f.bc.value).trim(), name = f.nm.value.trim(), co = parseAmount(f.co.value), pr = parseAmount(f.pr.value), of = parseAmount(f.of.value);
+    if (!okBarcode(bc)) return err.textContent = 'يرجى إدخال باركود صحيح (أرقام أو حروف إنجليزية، 3 خانات على الأقل)';
+    if (!name) return err.textContent = 'يرجى إدخال اسم الصنف';
+    if (!(pr > 0)) return err.textContent = 'يرجى إدخال سعر المبيع';
+    if (!(of > 0)) return err.textContent = 'يرجى إدخال سعر العرض';
+    const heroes = S.offerData.items.filter(x => x.hero && x.barcode !== bc).length;
+    if (f.hr.checked && heroes >= 4) return err.textContent = 'يوجد 4 أصناف على الغلاف. ألغِ واحداً منها أولاً.';
+    const btns = f.querySelectorAll('button.btn'); btns.forEach(b => b.disabled = true);
+    try {
+      const b = writeBatch(db);
+      if (img) { imgV = Date.now(); b.set(doc(db, 'offerImages', bc), { img, v: imgV, by: S.user.uid, at: serverTimestamp() }); OIMG[bc + ':' + imgV] = img; }
+      const prev = S.offerData.items.find(x => x.barcode === bc);
+      const item = { barcode: bc, name, sec, unit: f.un.value, cost: co > 0 ? co : 0, price: pr, offer: of, imgV: imgV || 0, hero: f.hr.checked, addedAt: prev?.addedAt || it.addedAt || Date.now(), by: S.user.uid, updatedAt: serverTimestamp() };
+      b.set(doc(db, 'offerSets', set.id, 'items', bc), item);
+      b.set(doc(db, 'offerProducts', bc), { barcode: bc, name, sec, unit: item.unit, cost: item.cost, price: pr, offer: of, imgV: item.imgV, updatedAt: serverTimestamp() }, { merge: true });
+      b.update(doc(db, 'offerSets', set.id), { updatedAt: serverTimestamp() });
+      await b.commit();
+      s.close();
+      toast(`تم حفظ ${name}`, 'good');
+      if (go === 'next') offerItemForm(null, v, { sec, unit: item.unit });
+    } catch (x) { err.textContent = errMsg(x); btns.forEach(b => b.disabled = false); }
+  };
+  q('oiDel')?.addEventListener('click', async () => {
+    if (!(await ask(`حذف ${it.name} من العرض؟`, 'حذف'))) return;
+    try { await deleteDoc(doc(db, 'offerSets', set.id, 'items', it.id)); s.close(); toast('تم الحذف', 'good'); } catch (x) { toast(errMsg(x), 'bad'); }
+  });
+  if (!edit) setTimeout(() => { if (!f.contains(document.activeElement)) f.bc.focus(); }, 250);
+}
+
+/* ---------- drawing (style 1: classic AL-MAYA) ---------- */
+const FR = { RED: '#a61314', GOLD: '#e8b923', BG: '#f8f4ef', INK: '#1d1a19', GRAY: '#6b5f5b', LINE: '#ece3dc', W: 794, H: 1123 };
+let fontsReady = null;
+function loadFlyerFonts() {
+  if (fontsReady) return fontsReady;
+  const AR = 'U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF', LA = 'U+0000-00FF, U+2000-206F, U+2212';
+  const faces = [500, 700, 800, 900].flatMap(w => [new FontFace('TJF', `url(tj-ar-${w}.woff2)`, { weight: String(w), unicodeRange: AR }), new FontFace('TJF', `url(tj-la-${w}.woff2)`, { weight: String(w), unicodeRange: LA })]);
+  fontsReady = Promise.all(faces.map(f => f.load().then(x => document.fonts.add(x)).catch(() => null))).then(() => document.fonts.ready);
+  return fontsReady;
+}
+const loadImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+function rr(c, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function txt(c, s, x, y, size, weight, color, align = 'right', maxW) {
+  c.font = `${weight} ${size}px TJF, Tajawal, sans-serif`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle'; c.direction = 'rtl';
+  if (maxW) { let z = size; while (z > size * 0.7 && c.measureText(s).width > maxW) { z -= 1; c.font = `${weight} ${z}px TJF, Tajawal, sans-serif`; } if (c.measureText(s).width > maxW) { while (s.length > 2 && c.measureText(s + '…').width > maxW) s = s.slice(0, -1); s += '…'; } }
+  c.fillText(s, x, y);
+}
+const tw = (c, s, size, weight) => { c.font = `${weight} ${size}px TJF, Tajawal, sans-serif`; return c.measureText(s).width; };
+function drawContain(c, im, x, y, w, h, cover) {
+  const r = cover ? Math.max(w / im.width, h / im.height) : Math.min(w / im.width, h / im.height);
+  const dw = im.width * r, dh = im.height * r;
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); c.restore();
+}
+function decor(c, theme, bandH, side) {
+  const G = FR.GOLD;
+  const sides = side === 'left' ? [0] : [0, 1];
+  if (theme === 'xmas') {
+    const balls = [[30, 96, 17, '#fff', FR.RED], [66, 58, 14, G, null], [102, 128, 19, '#1f6b3a', G]];
+    sides.forEach(sd => balls.forEach(([x, len, r, col, band]) => {
+      const X = sd ? FR.W - x : x;
+      c.strokeStyle = G; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X, 0); c.lineTo(X, len); c.stroke();
+      c.fillStyle = G; c.fillRect(X - 5, len - 2, 10, 7);
+      c.fillStyle = col; c.beginPath(); c.arc(X, len + 5 + r, r, 0, Math.PI * 2); c.fill();
+      if (band) { c.strokeStyle = band; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X - r + 5, len + r + 2); c.quadraticCurveTo(X, len + r - 4, X + r - 5, len + r + 2); c.stroke(); }
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(X - r * 0.35, len + 5 + r * 0.6, r * 0.22, 0, Math.PI * 2); c.fill();
+    }));
+    c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 2; c.lineCap = 'round';
+    const flakes = side === 'left' ? [[170, 70, 10], [185, 140, 8]] : [[200, 105, 15], [600, 312, 12], [230, 310, 10], [560, 80, 10], [120, 258, 8], [680, 208, 8]];
+    flakes.filter(f => f[1] < bandH - 10).forEach(([x, y, r]) => { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x, y + r); c.moveTo(x - r, y); c.lineTo(x + r, y); c.stroke(); });
+  } else if (theme === 'ramadan' || theme === 'eid') {
+    sides.forEach(sd => [[34, 70, 1], [84, 40, 0.8], [130, 100, 1.1]].forEach(([x, len, k]) => {
+      const X = sd ? FR.W - x : x;
+      c.strokeStyle = G; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X, 0); c.lineTo(X, len); c.stroke();
+      c.save(); c.translate(X, len); c.scale(k, k);
+      c.fillStyle = G; c.beginPath(); c.moveTo(-9, 0); c.lineTo(9, 0); c.lineTo(6, 6); c.lineTo(-6, 6); c.fill();
+      c.fillStyle = '#7d0e0f'; c.beginPath(); c.moveTo(-8, 6); c.lineTo(8, 6); c.lineTo(12, 22); c.lineTo(8, 40); c.lineTo(-8, 40); c.lineTo(-12, 22); c.closePath(); c.fill();
+      c.fillStyle = '#ffd98a'; c.beginPath(); c.moveTo(-5, 11); c.lineTo(5, 11); c.lineTo(7, 22); c.lineTo(5, 35); c.lineTo(-5, 35); c.lineTo(-7, 22); c.closePath(); c.fill();
+      c.fillStyle = G; c.fillRect(-8, 40, 16, 5); c.restore();
+    }));
+    if (side !== 'left') {
+      c.fillStyle = G; c.beginPath(); c.arc(200, 90, 26, 0, Math.PI * 2); c.fill();
+      c.fillStyle = FR.RED; c.beginPath(); c.arc(212, 82, 23, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.35)'; [[600, 300], [240, 300], [560, 70], [680, 210]].forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 2.5, 0, Math.PI * 2); c.fill(); });
+    }
+  } else if (theme === 'national') {
+    const cols = ['#ce1126', '#ffffff', '#1f1715'];
+    for (let i = 0; i < (side === 'left' ? 4 : 14); i++) { const x = 12 + i * 56; c.fillStyle = cols[i % 3]; c.beginPath(); c.moveTo(x, 8); c.lineTo(x + 40, 8); c.lineTo(x + 20, 34); c.closePath(); c.fill(); }
+  }
+}
+function logoTile(c, logo, x, y, w, h) {
+  c.save(); c.shadowColor = 'rgba(0,0,0,.2)'; c.shadowBlur = 18; c.shadowOffsetY = 6; c.fillStyle = '#fff'; rr(c, x, y, w, h, 20); c.fill(); c.restore();
+  if (logo) drawContain(c, logo, x + 6, y + 6, w - 12, h - 12);
+}
+async function itemImages(items) {
+  const out = {};
+  await Promise.all(items.map(async it => { if (it.imgV) out[it.barcode] = await loadImg(await offerImg(it.barcode, it.imgV)); }));
+  return out;
+}
+function noPhoto(c, mark, x, y, w, h) {
+  if (!mark) return;
+  const z = Math.min(w, h) * 0.42;
+  c.save(); c.globalAlpha = 0.16; drawContain(c, mark, x + (w - z) / 2, y + (h - z) / 2, z, z); c.restore();
+}
+function discBadge(c, it, cx, cy, r) {
+  const p = discPct(it.price, it.offer); if (p <= 0) return;
+  c.fillStyle = FR.RED; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+  txt(c, p + '%', cx, cy - r * 0.2, r * 0.64, 900, '#fff', 'center'); txt(c, 'خصم', cx, cy + r * 0.44, r * 0.4, 700, '#fff', 'center');
+}
+function priceRow(c, it, xl, xr, py, s) {
+  txt(c, 'السعر العادي', xr, py - 10 * s, 11 * s, 500, FR.GRAY, 'right');
+  const old = num(it.price), os = 15 * s; txt(c, old, xr, py + 8 * s, os, 700, FR.GRAY, 'right');
+  const ow = tw(c, old, os, 700); c.strokeStyle = FR.GRAY; c.lineWidth = 1.2 * s; c.beginPath(); c.moveTo(xr - ow, py + 8 * s); c.lineTo(xr, py + 8 * s); c.stroke();
+  const ps = 24 * s, cs = 11 * s, nw = tw(c, num(it.offer), ps, 900), cw = tw(c, 'د.ع', cs, 700);
+  const tagW = nw + cw + 28 * s, tagH = 36 * s, ty = py - tagH / 2 + 1;
+  c.fillStyle = FR.RED; rr(c, xl, ty, tagW, tagH, 9 * s); c.fill();
+  txt(c, num(it.offer), xl + tagW - 11 * s, ty + tagH / 2 + 1, ps, 900, '#fff', 'right');
+  txt(c, 'د.ع', xl + 10 * s, ty + tagH / 2 + 3 * s, cs, 700, '#fff', 'left');
+}
+function cardBase(c, x, y, w, h) {
+  c.save(); c.shadowColor = 'rgba(60,20,10,.08)'; c.shadowBlur = 16; c.shadowOffsetY = 5; c.fillStyle = '#fff'; rr(c, x, y, w, h, 16); c.fill(); c.restore();
+}
+// بطاقة عمودية: الصورة فوق والسعر تحت (s = حجم الخط)
+function priceCard(c, it, im, x, y, w, h, s, mark) {
+  const bh = 85 * s, ih = h - bh, pad = 12 * s;
+  cardBase(c, x, y, w, h);
+  c.save(); rr(c, x, y, w, h, 16); c.clip();
+  c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x, y, w, ih);
+  if (im) { if (ih / w < 0.6) drawContain(c, im, x + (w - ih) / 2, y, ih, ih, true); else drawContain(c, im, x, y, w, ih, true); }
+  else noPhoto(c, mark, x, y, w, ih);
+  c.restore();
+  c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, y + 0.5, w - 1, h - 1, 16); c.stroke();
+  discBadge(c, it, x + 10 + 25 * s, y + 10 + 25 * s, 25 * s);
+  const ny = y + ih + 24 * s, uw = tw(c, it.unit, 13 * s, 500);
+  txt(c, it.unit, x + pad, ny + 2, 13 * s, 500, FR.GRAY, 'left');
+  txt(c, it.name, x + w - pad, ny, 19 * s, 800, FR.INK, 'right', w - pad * 2 - uw - 8);
+  priceRow(c, it, x + pad, x + w - pad, y + h - 29 * s, s);
+}
+// بطاقة أفقية: الصورة على اليمين والتفاصيل على اليسار (للصفحات قليلة الأصناف)
+function priceCardH(c, it, im, x, y, w, h, s, mark) {
+  const pad = 18 * s, iw = Math.min(h, w * 0.46);
+  cardBase(c, x, y, w, h);
+  c.save(); rr(c, x, y, w, h, 16); c.clip();
+  c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x + w - iw, y, iw, h);
+  if (im) drawContain(c, im, x + w - iw, y, iw, h, true); else noPhoto(c, mark, x + w - iw, y, iw, h);
+  c.restore();
+  c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, y + 0.5, w - 1, h - 1, 16); c.stroke();
+  discBadge(c, it, x + w - iw + 10 + 25 * s, y + 10 + 25 * s, 25 * s);
+  const xr = x + w - iw - pad, xl = x + pad, tw0 = xr - xl;
+  txt(c, it.name, xr, y + pad + 16 * s, 24 * s, 800, FR.INK, 'right', tw0);
+  txt(c, it.unit, xr, y + pad + 44 * s, 14 * s, 500, FR.GRAY, 'right');
+  const save = it.price - it.offer;
+  if (save > 0) txt(c, `وفّر ${num(save)} د.ع`, xr, y + h / 2 + 10 * s, 17 * s, 800, FR.RED, 'right');
+  priceRow(c, it, xl, xr, y + h - pad - 22 * s, s * 1.15);
+}
+// توزيع الأصناف على الصفحة حسب عددها حتى لا تبقى الصفحة فارغة
+function pageLayout(n) {
+  const X = 48, W = FR.W - 96, Y = 192, H = 853, g = 14, out = [];
+  const grid = (cols, rows, s) => {
+    const w = (W - g * (cols - 1)) / cols, h = (H - g * (rows - 1)) / rows, lastRow = Math.floor((n - 1) / cols), inLast = n - lastRow * cols;
+    for (let i = 0; i < n; i++) { const r = Math.floor(i / cols), shift = r === lastRow ? (cols - inLast) * (w + g) / 2 : 0; out.push({ x: X + W - w - (i % cols) * (w + g) - shift, y: Y + r * (h + g), w, h, s, hz: false }); }
+  };
+  if (n === 1) out.push({ x: X, y: Y, w: W, h: H, s: 1.9, hz: false });
+  else if (n <= 3) { const h = (H - g * (n - 1)) / n; for (let i = 0; i < n; i++) out.push({ x: X, y: Y + i * (h + g), w: W, h, s: n === 2 ? 1.45 : 1.2, hz: true }); }
+  else if (n === 4) grid(2, 2, 1.35);
+  else if (n <= 6) grid(3, 2, 1.08);
+  else grid(3, 3, 1);
+  return out;
+}
+function footerBar(c, set, h, page) {
+  c.fillStyle = FR.RED; c.fillRect(0, FR.H - h, FR.W, h);
+  const y = FR.H - h / 2;
+  txt(c, 'AL-MAYA Hyper Market', FR.W - 48, y, 17, 800, '#fff', 'right');
+  const bw = tw(c, 'AL-MAYA Hyper Market', 17, 800);
+  txt(c, `من ${iqDate(set.from)} لغاية ${iqDate(set.to)} · الأسعار سارية حتى نفاد الكمية`, FR.W - 48 - bw - 20, y + 1, 14, 500, '#fbe3d6', 'right', FR.W - 48 - bw - 20 - (page ? 100 : 48));
+  if (page) { c.fillStyle = '#fff'; c.beginPath(); c.arc(48 + 17, y, 17, 0, Math.PI * 2); c.fill(); txt(c, String(page), 48 + 17, y + 1, 17, 900, FR.RED, 'center'); }
+}
+function newPage(k) {
+  const cv = document.createElement('canvas'); cv.width = FR.W * k; cv.height = FR.H * k;
+  const c = cv.getContext('2d'); c.scale(k, k); c.fillStyle = FR.BG; c.fillRect(0, 0, FR.W, FR.H);
+  return [cv, c];
+}
+function flyerPlan(items) {
+  const pages = [];
+  OSEC.forEach(([key]) => {
+    const list = items.filter(it => it.sec === key); if (!list.length) return;
+    const parts = Math.ceil(list.length / 9), per = Math.ceil(list.length / parts);
+    for (let i = 0, k = 1; i < list.length; i += per, k++) pages.push({ sec: key, items: list.slice(i, i + per), part: k, parts });
+  });
+  let heroes = items.filter(it => it.hero).slice(0, 4);
+  if (heroes.length < 4) {
+    const rest = items.filter(it => !heroes.includes(it)).sort((a, b) => discPct(b.price, b.offer) - discPct(a.price, a.offer));
+    const bySec = new Set(heroes.map(h => h.sec));
+    rest.filter(it => !bySec.has(it.sec) && (bySec.add(it.sec), true)).concat(rest).forEach(it => { if (heroes.length < 4 && !heroes.includes(it)) heroes.push(it); });
+  }
+  return { pages, heroes };
+}
+async function renderFlyer(set, items, k = 2) {
+  await loadFlyerFonts();
+  const theme = offerTheme(set), logo = set.showLogo !== false ? await loadImg('logo.png') : null, mark = await loadImg('mark.png');
+  const imgs = await itemImages(items);
+  const { pages, heroes } = flyerPlan(items);
+  const out = [];
+  // cover
+  {
+    const [cv, c] = newPage(k);
+    c.fillStyle = FR.RED; c.fillRect(0, 0, FR.W, 404); c.fillStyle = FR.GOLD; c.fillRect(0, 404, FR.W, 4);
+    decor(c, theme, 404);
+    let y = 40;
+    if (logo) { logoTile(c, logo, FR.W / 2 - 40, y, 80, 86); y += 86; } else y += 20;
+    const lb = setLabel(set), lw = tw(c, lb, 17, 800) + 34;
+    c.fillStyle = FR.GOLD; rr(c, FR.W / 2 - lw / 2, y + 14, lw, 30, 6); c.fill(); txt(c, lb, FR.W / 2, y + 30, 17, 800, FR.RED, 'center');
+    txt(c, 'عروض الماية', FR.W / 2, y + 100, 88, 900, '#fff', 'center');
+    txt(c, setSub(set), FR.W / 2, y + 162, 22, 500, '#fbe3d6', 'center', 640);
+    const dt = `من ${iqDate(set.from)} لغاية ${iqDate(set.to)}`, dw = tw(c, dt, 19, 800) + 48;
+    c.fillStyle = '#fff'; rr(c, FR.W / 2 - dw / 2, y + 186, dw, 42, 21); c.fill(); txt(c, dt, FR.W / 2, y + 208, 19, 800, FR.RED, 'center');
+    const cw = (FR.W - 96 - 16) / 2, ch = 241, gy = logo ? 380 : 340;
+    heroes.forEach((it, i) => priceCard(c, it, imgs[it.barcode], FR.W - 48 - cw - (i % 2) * (cw + 16), gy + Math.floor(i / 2) * (ch + 16), cw, ch, 1.25, mark));
+    const iy = gy + Math.ceil(heroes.length / 2) * (ch + 16) + 22;
+    txt(c, 'داخل العدد', FR.W - 48, iy + 10, 18, 800, FR.RED, 'right');
+    const tW = tw(c, 'داخل العدد', 18, 800); c.fillStyle = '#e2d6cd'; c.fillRect(48, iy + 10, FR.W - 96 - tW - 12, 1);
+    const secs = []; let pn = 2;
+    pages.forEach(pg => { if (pg.part === 1) secs.push([OSEC_MAP[pg.sec].name, pn]); pn++; });
+    const colW = (FR.W - 96 - 24) / 4;
+    secs.forEach(([n, p], i) => {
+      const x = FR.W - 48 - colW - (i % 4) * (colW + 8), yy = iy + 30 + Math.floor(i / 4) * 46;
+      c.fillStyle = '#fff'; rr(c, x, yy, colW, 38, 10); c.fill(); c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, yy + 0.5, colW - 1, 37, 10); c.stroke();
+      txt(c, 'ص ' + p, x + 12, yy + 20, 13, 700, FR.RED, 'left');
+      txt(c, n, x + colW - 12, yy + 19, 16, 800, FR.INK, 'right', colW - 60);
+    });
+    footerBar(c, set, 64, 0);
+    out.push(cv);
+  }
+  // section pages
+  pages.forEach((pg, pi) => {
+    const [cv, c] = newPage(k), S0 = OSEC_MAP[pg.sec];
+    c.fillStyle = FR.RED; c.fillRect(0, 0, FR.W, 176); c.fillStyle = FR.GOLD; c.fillRect(0, 176, FR.W, 4);
+    decor(c, theme, 176, 'left');
+    let tx = FR.W - 48;
+    if (logo) { logoTile(c, logo, FR.W - 48 - 78, 40, 78, 84); tx -= 96; }
+    txt(c, S0.name, tx, 80, 58, 900, '#fff', 'right', 380);
+    txt(c, S0.sub + (pg.parts > 1 ? ` · ${pg.part}/${pg.parts}` : ''), tx, 132, 19, 500, '#fbe3d6', 'right', 380);
+    const dl = 'العروض لغاية', dv = iqDate(set.to), bw = Math.max(tw(c, dv, 18, 900), tw(c, dl, 12, 700)) + 32, bx = 200;
+    c.fillStyle = '#fff'; rr(c, bx, 62, bw, 54, 14); c.fill();
+    txt(c, dl, bx + bw / 2, 78, 12, 700, FR.RED, 'center'); txt(c, dv, bx + bw / 2, 100, 18, 900, FR.RED, 'center');
+    pageLayout(pg.items.length).forEach((L, i) => (L.hz ? priceCardH : priceCard)(c, pg.items[i], imgs[pg.items[i].barcode], L.x, L.y, L.w, L.h, L.s, mark));
+    footerBar(c, set, 58, pi + 2);
+    out.push(cv);
+  });
+  return out;
+}
+
+/* ---------- PDF (pages as JPEG images) ---------- */
+async function canvasJpeg(cv, q = 0.9) {
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: cv.width, h: cv.height };
+}
+function pdfFromJpegs(pages) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const W = 595.28, H = 841.89, n = pages.length;
+  push('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
+  const obj = (id, fn) => { offs[id] = len; push(`${id} 0 obj\n`); fn(); push('\nendobj\n'); };
+  obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => push(`<< /Type /Pages /Count ${n} /Kids [${pages.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] >>`));
+  pages.forEach((p, i) => {
+    const pid = 3 + 3 * i, cid = pid + 1, iid = pid + 2, cs = `q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;
+    obj(pid, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${iid} 0 R >> >> /Contents ${cid} 0 R >>`));
+    obj(cid, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(iid, () => { push(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`); push(p.bytes); push('\nendstream'); });
+  });
+  const xref = len, total = 3 + 3 * n;
+  push(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for (let i = 1; i < total; i++) push(String(offs[i]).padStart(10, '0') + ' 00000 n \n');
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function shareBlobs(files, title) {
+  if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title }); return true; } catch (e) { return e.name === 'AbortError'; } }
+  return false;
+}
+const fileStamp = set => `${set.from}`;
+
+async function flyerPreview(set, items) {
+  const s = sheet(`${sheetHead('الفلاير')}<p class="mute" style="margin:-6px 0 10px">${items.length} صنف · يتم التجهيز...</p><div class="flyprev" id="fpv"><div class="spin"></div></div>
+    <div class="actions" id="fpa" style="display:none"><button class="btn" id="fpPdf">${ic('download')} تنزيل PDF</button><button class="btn line" id="fpImg">${ic('share')} الصور (واتساب)</button></div>`);
+  let pages;
+  try { pages = await renderFlyer(set, items, 2); }
+  catch (e) { s.el.querySelector('#fpv').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
+  s.el.querySelector('.mute').textContent = `${pages.length} صفحة · الغلاف ثم الأقسام بالترتيب`;
+  const box = s.el.querySelector('#fpv'); box.innerHTML = '';
+  pages.forEach((cv, i) => { const im = document.createElement('img'); im.alt = `صفحة ${i + 1}`; im.src = cv.toDataURL('image/jpeg', 0.7); box.appendChild(im); });
+  s.el.querySelector('#fpa').style.display = '';
+  s.el.querySelector('#fpPdf').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { const pdf = pdfFromJpegs(await Promise.all(pages.map(cv => canvasJpeg(cv, 0.92)))); saveBlob(pdf, `AL-MAYA-offers-${fileStamp(set)}.pdf`); }
+    finally { b.disabled = false; }
+  };
+  s.el.querySelector('#fpImg').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const files = await Promise.all(pages.map(async (cv, i) => new File([await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9))], `AL-MAYA-offers-${i + 1}.jpg`, { type: 'image/jpeg' })));
+      if (!(await shareBlobs(files, 'عروض الماية'))) files.forEach((fl, i) => setTimeout(() => saveBlob(fl, fl.name), i * 400));
+    } finally { b.disabled = false; }
+  };
+}
+
+/* ---------- price lists ---------- */
+async function priceListPdf(set, items, kind) {
+  await loadFlyerFonts();
+  const logo = await loadImg('logo.png');
+  const change = kind === 'change';
+  const cols = change
+    ? [['#', 30], ['الباركود', 118], ['الصنف', 190], ['القسم', 82], ['الوحدة', 50], ['سعر الشراء', 72], ['السعر الحالي', 76], ['سعر العرض', 80]]
+    : [['#', 30], ['الباركود', 128], ['الصنف', 230], ['القسم', 92], ['الوحدة', 56], ['سعر العرض', 80], ['يرجع إلى', 82]];
+  const rowsPer = 32, pages = [], list = sortedItems(items);
+  for (let i = 0; i < list.length; i += rowsPer) pages.push(list.slice(i, i + rowsPer));
+  const title = change ? 'كشف تغيير الأسعار' : 'كشف إرجاع الأسعار', when = change ? `يُطبّق من ${iqDate(set.from)}` : `يُطبّق بعد انتهاء العرض (بعد ${iqDate(set.to)})`;
+  const out = pages.map((rows, pi) => {
+    const [cv, c] = newPage(2);
+    c.fillStyle = '#fff'; c.fillRect(0, 0, FR.W, FR.H);
+    if (logo) drawContain(c, logo, FR.W - 48 - 56, 36, 56, 60);
+    txt(c, title, FR.W - 48 - 70, 56, 26, 900, FR.INK, 'right');
+    txt(c, `${setLabel(set)}${set.name ? ' · ' + set.name : ''} · ${when}`, FR.W - 48 - 70, 86, 14, 500, FR.GRAY, 'right', 520);
+    txt(c, `صفحة ${pi + 1} من ${pages.length}`, 48, 56, 13, 700, FR.GRAY, 'left');
+    txt(c, `طُبع: ${fmtDate(new Date())}`, 48, 80, 12, 500, FR.GRAY, 'left');
+    let y = 118, x = FR.W - 48;
+    c.fillStyle = FR.RED; c.fillRect(48, y, FR.W - 96, 30);
+    cols.forEach(([h, w]) => { txt(c, h, x - w / 2, y + 16, 12, 800, '#fff', 'center'); x -= w; });
+    y += 30;
+    rows.forEach((it, ri) => {
+      const n = pi * rowsPer + ri + 1, loss = it.cost && it.offer <= it.cost;
+      if (ri % 2) { c.fillStyle = '#f7f2ee'; c.fillRect(48, y, FR.W - 96, 28); }
+      const vals = change ? [n, it.barcode, it.name, (OSEC_MAP[it.sec] || {}).name, it.unit, it.cost ? num(it.cost) : '—', num(it.price), num(it.offer)]
+        : [n, it.barcode, it.name, (OSEC_MAP[it.sec] || {}).name, it.unit, num(it.offer), num(it.price)];
+      x = FR.W - 48;
+      vals.forEach((val, ci) => {
+        const w = cols[ci][1], strong = change ? ci === 7 : ci === 6;
+        txt(c, String(val ?? ''), x - w / 2, y + 15, ci === 2 ? 13 : 12.5, strong ? 900 : ci === 2 ? 700 : 500, strong ? FR.RED : loss && change && ci === 5 ? FR.RED : FR.INK, 'center', w - 8);
+        x -= w;
+      });
+      c.fillStyle = '#e8dfd8'; c.fillRect(48, y + 28, FR.W - 96, 1);
+      y += 28;
+    });
+    if (pi === pages.length - 1) {
+      y += 24;
+      txt(c, `عدد الأصناف: ${list.length}`, FR.W - 48, y, 14, 800, FR.INK, 'right');
+      txt(c, 'التوقيع: ....................................', 48, y, 14, 500, FR.GRAY, 'left');
+    }
+    return cv;
+  });
+  saveBlob(pdfFromJpegs(await Promise.all(out.map(cv => canvasJpeg(cv, 0.9)))), `AL-MAYA-${change ? 'price-change' : 'price-restore'}-${fileStamp(set)}.pdf`);
+  toast(change ? 'تم تنزيل كشف تغيير الأسعار' : 'تم تنزيل كشف إرجاع الأسعار', 'good');
+}
+function priceCsv(set, items) {
+  const rows = [['الباركود', 'الصنف', 'القسم', 'الوحدة', 'سعر الشراء', 'سعر المبيع', 'سعر العرض', 'نسبة الخصم'].map(csvq).join(',')]
+    .concat(sortedItems(items).map(it => [it.barcode, it.name, (OSEC_MAP[it.sec] || {}).name, it.unit, it.cost || '', it.price, it.offer, discPct(it.price, it.offer) + '%'].map(csvq).join(',')));
+  downloadText(rows.join('\r\n'), `AL-MAYA-offer-prices-${fileStamp(set)}.csv`);
+}
+
+/* ---------- publish to the customers' offers pages ---------- */
+async function publishFlyer(set, items) {
+  if (!(await ask('نشر الفلاير بصفحة العروض؟', 'نشر', 'ستُستبدل صفحات العروض الحالية بصفحات هذا العرض، وتختفي تلقائياً بعد ' + iqDate(set.to) + '.'))) return;
+  const t = sheet(`${sheetHead('جاري النشر')}<p id="pubT">تجهيز الصفحات...</p><div class="spin"></div>`);
+  try {
+    const pages = await renderFlyer(set, items, 1.4);
+    const added = [];
+    for (let i = 0; i < pages.length; i++) {
+      t.el.querySelector('#pubT').textContent = `رفع صفحة ${i + 1} من ${pages.length}...`;
+      let q = 0.85, img = pages[i].toDataURL('image/jpeg', q);
+      while (img.length > 850000 && q > 0.4) { q -= 0.1; img = pages[i].toDataURL('image/jpeg', q); }
+      const id = newId('f'), v = Date.now();
+      await setDoc(doc(db, 'media', id), { img, v, kind: 'flyer', by: S.user.uid, at: serverTimestamp() });
+      added.push({ id, v });
+    }
+    const old = ((S.catalog || {}).flyers || []).map(f => f.id);
+    await saveCatalog(c => ({ ...c, flyers: added, flyersUntil: set.to }));
+    old.forEach(id => deleteDoc(doc(db, 'media', id)).catch(() => {}));
+    await updateDoc(doc(db, 'offerSets', set.id), { publishedAt: serverTimestamp() }).catch(() => {});
+    t.close(); toast('تم نشر العروض للزبائن والموظفين', 'good');
+  } catch (x) { t.close(); toast(errMsg(x), 'bad'); }
+}
 /* ---------------- view: all orders ---------------- */
 VIEWS.orders = async (v, soft) => {
   if (!can('orders')) return VIEWS.account(v);
@@ -2184,7 +2846,7 @@ VIEWS.account = v => {
 };
 
 /* ---------------- view: users ---------------- */
-const canManage = u => u.role !== 'owner' && u.id !== S.user.uid && (isOwner() || (can('users') && u.role === 'driver'));
+const canManage = u => u.role !== 'owner' && u.id !== S.user.uid && (isOwner() || (can('users') && ['driver', 'offers'].includes(u.role)));
 
 VIEWS.users = async v => {
   if (!can('users')) return VIEWS.account(v);
@@ -2193,7 +2855,7 @@ VIEWS.users = async v => {
   await loadUsers(true);
   if (S.tab !== 'users') return;
   const all = Object.values(S.users).filter(u => !u.deleted);
-  const order = { owner: 0, admin: 1, stock: 2, driver: 3 };
+  const order = { owner: 0, admin: 1, stock: 2, offers: 3, driver: 4 };
   all.sort((a, b) => (order[a.role] - order[b.role]) || (a.name || '').localeCompare(b.name || '', 'ar'));
   const item = u => `<button class="item" data-uid="${esc(u.id)}"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span>
     <span class="main"><span class="t">${esc(u.name)}</span><span class="s ltr" style="text-align:start">@${esc(u.username)}</span></span>
@@ -2201,7 +2863,7 @@ VIEWS.users = async v => {
     <span class="tag ${u.active ? 'ok' : 'warn'}">${u.active ? 'فعّال' : 'موقوف'}</span>${u.role !== 'admin' && Object.values(u.perms || {}).some(Boolean) ? '<span class="tag">+ صلاحيات</span>' : ''}</span></button>`;
   const body = v.querySelector('#uBody');
   const admins = all.filter(u => u.role !== 'driver'), drivers = all.filter(u => u.role === 'driver');
-  body.innerHTML = `<h3 style="font-size:16px;margin:4px 0 8px" class="mute">الإدارة والمخزن</h3><div class="list">${admins.map(item).join('')}</div>
+  body.innerHTML = `<h3 style="font-size:16px;margin:4px 0 8px" class="mute">الإدارة والمخزن والعروض</h3><div class="list">${admins.map(item).join('')}</div>
     <h3 style="font-size:16px;margin:18px 0 8px" class="mute">المجهّزون (${drivers.length})</h3><div class="list">${drivers.map(item).join('') || '<div class="empty">لا يوجد موظفون بعد. اضغط «حساب جديد»</div>'}</div>`;
   body.addEventListener('click', e => { const b = e.target.closest('[data-uid]'); if (b) userSheet(S.users[b.dataset.uid], v); });
 };
@@ -2216,8 +2878,8 @@ function addUser(v) {
     <label class="f"><span>الاسم</span><input class="in" name="n" required></label>
     <label class="f"><span>اسم المستخدم (بأحرف إنجليزية)</span><input class="in ltr" name="u" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ahmad" required></label>
     <label class="f"><span>كلمة المرور</span><input class="in ltr" name="p" type="text" autocomplete="off" required placeholder="6 أحرف على الأقل"></label>
-    ${isOwner() ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver">مجهّز</option><option value="admin">إدارة</option><option value="stock">مسؤول المخزن</option></select></label>
-      <div id="pWrap"><p class="mute" style="margin:0 0 4px">صلاحيات إضافية (اختياري):</p>${permsBoxes({})}</div>` : ''}
+    ${isOwner() ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver">مجهّز</option><option value="admin">إدارة</option><option value="stock">مسؤول المخزن</option><option value="offers">مسؤول العروض</option></select></label>
+      <div id="pWrap"><p class="mute" style="margin:0 0 4px">صلاحيات إضافية (اختياري):</p>${permsBoxes({})}</div>` : `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver">مجهّز</option><option value="offers">مسؤول العروض</option></select></label>`}
     <div class="err" id="uErr" role="alert"></div><button class="btn full" id="uBtn">إنشاء الحساب</button></form>`);
   const f = s.el.querySelector('#fU');
   f.r?.addEventListener('change', () => { if (f.r.value === 'admin' && !f.querySelector('input[name=perm]:checked')) ['reports', 'orders', 'customers'].forEach(k => { const x = f.querySelector(`input[name=perm][value=${k}]`); if (x) x.checked = true; }); });
@@ -2281,7 +2943,7 @@ function editUser(u, v) {
   const owner = isOwner();
   const s = sheet(`${sheetHead('تعديل ' + u.name)}<form id="fEU">
     <label class="f"><span>الاسم</span><input class="in" name="n" value="${esc(u.name)}"></label>
-    ${owner ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver" ${u.role === 'driver' ? 'selected' : ''}>مجهّز</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>إدارة</option><option value="stock" ${u.role === 'stock' ? 'selected' : ''}>مسؤول المخزن</option></select></label>
+    ${owner ? `<label class="f"><span>نوع الحساب</span><select class="in" name="r"><option value="driver" ${u.role === 'driver' ? 'selected' : ''}>مجهّز</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>إدارة</option><option value="stock" ${u.role === 'stock' ? 'selected' : ''}>مسؤول المخزن</option><option value="offers" ${u.role === 'offers' ? 'selected' : ''}>مسؤول العروض</option></select></label>
       <div id="pWrap"><p class="mute" style="margin:0 0 4px">الصلاحيات الإضافية (يبقى نوع الحساب كما هو):</p>${permsBoxes(u.perms || {})}</div>` : ''}
     <div class="err" id="euErr"></div><button class="btn full">حفظ</button></form>`);
   const f = s.el.querySelector('#fEU');

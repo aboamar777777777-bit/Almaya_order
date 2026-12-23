@@ -1,5 +1,5 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف
-const CACHE = 'almaya-v5';
+const CACHE = 'almaya-v6';
 const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
   'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 
@@ -16,7 +16,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  const heavy = /firebase-sdk-[^/]*\.js$|xlsx-reader\.js$|\.png$/.test(url.pathname);
+  const heavy = /firebase-sdk-[^/]*\.js$|xlsx-reader\.js$|\.png$|\.woff2$/.test(url.pathname);
   if (heavy) {
     // الملفات الكبيرة: من الكاش أولاً
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
