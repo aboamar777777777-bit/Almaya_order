@@ -6,7 +6,7 @@ const app = initializeApp(CFG.firebase);
 const db = initializeFirestore(app, { localCache: memoryLocalCache() });
 const ALBARO_URL = 'https://albaro-accounting-26c06.web.app';
 
-const CATS = ['لحوم', 'كرزات', 'ديلي', 'خضار'];
+const CATS = ['لحوم', 'كرزات', 'دلي', 'خضار'];
 const CART_KEY = 'almaya-fresh-cart', INFO_KEY = 'almaya-fresh-info', ORDERS_KEY = 'almaya-fresh-orders', THANKS_KEY = 'almaya-fresh-thanks';
 const DEFAULT_THANKS = window.ALMAYA_THANKS || ['شكراً لاختيارك المايا.'];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,7 +29,7 @@ const I = {
 const CAT_ICON = {
   'لحوم': '<path d="M15.5 3.5a5 5 0 0 1 0 7L12 14l-2-2 3.5-3.5a5 5 0 0 1 2-5z"/><path d="M10 12l-4.5 4.5a2 2 0 1 0 2 2L12 14"/>',
   'كرزات': '<ellipse cx="12" cy="12" rx="6" ry="8.5"/><path d="M12 3.5v17M8.5 8c1 .8 2.2 1.2 3.5 1.2M8.5 15c1-.8 2.2-1.2 3.5-1.2"/>',
-  'ديلي': '<path d="M3 17l9-11 9 11z"/><path d="M3 17v3h18v-3"/><circle cx="10" cy="14.5" r="1"/><circle cx="14.5" cy="16.5" r="1"/>',
+  'دلي': '<path d="M3 17l9-11 9 11z"/><path d="M3 17v3h18v-3"/><circle cx="10" cy="14.5" r="1"/><circle cx="14.5" cy="16.5" r="1"/>',
   'خضار': '<path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15"/><path d="M5 19 13 11"/>'
 };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || '') || d; } catch (e) { return d; } };
@@ -83,6 +83,7 @@ function lazyImages(root) {
 /* ---------- catalog ---------- */
 onSnapshot(doc(db, 'catalog', 'fresh'), s => {
   CAT = { ...CAT, ...(s.data() || {}) }; catLoaded = true;
+  CAT.items = (CAT.items || []).map(it => it.cat === 'ديلي' ? { ...it, cat: 'دلي' } : it);
   render(); route();
 }, e => { document.getElementById('list').innerHTML = `<div class="empty">تعذّر تحميل الأصناف. تأكد من اتصالك بالإنترنت ثم حدّث الصفحة.</div>`; });
 

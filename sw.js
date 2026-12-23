@@ -1,5 +1,5 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف
-const CACHE = 'almaya-v8';
+const CACHE = 'almaya-v10';
 const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
   'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 

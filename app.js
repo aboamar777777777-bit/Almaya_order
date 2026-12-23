@@ -1185,11 +1185,13 @@ function excelSheet(v) {
 }
 
 /* ---------------- fresh: catalog & orders ---------------- */
-const FRESH_CATS = ['لحوم', 'كرزات', 'ديلي', 'خضار'];
+const FRESH_CATS = ['لحوم', 'كرزات', 'دلي', 'خضار'];
+// الأصناف المحفوظة قبل تصحيح الاسم «ديلي» تتحوّل تلقائياً إلى «دلي»
+const fixCat = c => c === 'ديلي' ? 'دلي' : c;
 const UNITS = ['كيلو', 'قطعة', 'علبة', 'كيس', 'حزمة'];
 const PAYMENTS = ['نقداً عند الاستلام', 'بطاقة عند الاستلام', 'تحويل (زين كاش / آسيا حوالة)'];
 const SPACE_TYPES = ['محل للإيجار', 'كشك', 'مساحة استثمار', 'مساحة إعلانية'];
-const catalogOf = d => ({ items: [], open: true, cats: FRESH_CATS, payments: PAYMENTS, notice: '', currency: S.settings.currency || 'د.ع', thanks: [], seasonsOn: true, seasonShift: 0, hours: { from: 8, to: 24 }, waNumber: '', flyers: [], flyersUntil: '', spaces: [], ...(d || {}) });
+const catalogOf = d => { const c = { items: [], open: true, cats: FRESH_CATS, payments: PAYMENTS, notice: '', currency: S.settings.currency || 'د.ع', thanks: [], seasonsOn: true, seasonShift: 0, hours: { from: 8, to: 24 }, waNumber: '', flyers: [], flyersUntil: '', spaces: [], ...(d || {}) }; c.items = (c.items || []).map(it => it.cat === 'ديلي' ? { ...it, cat: 'دلي' } : it); c.cats = (c.cats || FRESH_CATS).map(fixCat); return c; };
 const freshLink = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'fresh.html';
 const qtyText = (q, unit) => `${num(q)} ${unit || ''}`.trim();
 const ago = d => { const m = Math.max(0, Math.round((Date.now() - d) / 60000)); return m < 1 ? 'الآن' : m < 60 ? `قبل ${m} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : relDay(d); };
@@ -1268,7 +1270,7 @@ VIEWS.fresh = async (v, soft) => {
       <button class="icon-btn" id="fQr" aria-label="الباركود">${ic('qr')}</button><button class="icon-btn" id="fLink" aria-label="مشاركة">${ic('share')}</button></div>
     <div class="seg seg4" id="fSeg"><button data-k="new">جديدة (${n('new')})</button><button data-k="awaiting">بانتظار الزبون (${n('awaiting')})</button><button data-k="preparing">قيد التجهيز (${n('preparing')})</button><button data-k="done">المنتهية</button></div>
     <div id="fBody"></div>`;
-  v.querySelector('#fLink').onclick = () => shareText(`اطلب الفريش من ${SHOP} (لحوم، كرزات، ديلي، خضار):\n${freshLink()}`);
+  v.querySelector('#fLink').onclick = () => shareText(`اطلب الفريش من ${SHOP} (لحوم، كرزات، دلي، خضار):\n${freshLink()}`);
   v.querySelector('#fQr').onclick = qrSheet;
   v.querySelectorAll('#fSeg button').forEach(b => { b.classList.toggle('on', b.dataset.k === S.freshMode); b.onclick = () => { S.freshMode = b.dataset.k; VIEWS.fresh(v); }; });
   const body = v.querySelector('#fBody');
@@ -1605,7 +1607,7 @@ function guessCat(s) {
   for (const c of FRESH_CATS) if (n.includes(norm(c))) return c;
   if (/لحم|دجاج|ذبيح|غنم|بقر|عجل|سمك|كبد|قيم|كباب|meat|chicken/.test(n)) return 'لحوم';
   if (/كرز|مكسر|فستق|لوز|كاجو|بندق|بزر|جوز|nut/.test(n)) return 'كرزات';
-  if (/ديلي|جبن|جبنه|لبن|قيمر|زيتون|مرتديلا|بسطرم|deli|cheese/.test(n)) return 'ديلي';
+  if (/ديلي|دلي|جبن|جبنه|لبن|قيمر|زيتون|مرتديلا|بسطرم|deli|cheese/.test(n)) return 'دلي';
   if (/خضار|خضر|فواكه|فاكه|طماط|خيار|veg|fruit/.test(n)) return 'خضار';
   return '';
 }
@@ -1642,7 +1644,7 @@ function productImport(v) {
     <label class="check"><input type="checkbox" id="piUpd" checked>تحديث السعر والقسم للأصناف الموجودة بنفس الاسم</label>
     <div id="piPrev"></div>`);
   const q = id => s.el.querySelector('#' + id);
-  q('piTpl').onclick = () => downloadText(['الاسم,القسم,الوحدة,السعر,سعر العرض', 'لحم غنم,لحوم,كيلو,22000,', 'فستق حلبي,كرزات,كيلو,18000,16000', 'جبن عكاوي,ديلي,كيلو,9000,', 'طماطة,خضار,كيلو,1000,'].join('\r\n'), 'AL-MAYA-fresh-products.csv');
+  q('piTpl').onclick = () => downloadText(['الاسم,القسم,الوحدة,السعر,سعر العرض', 'لحم غنم,لحوم,كيلو,22000,', 'فستق حلبي,كرزات,كيلو,18000,16000', 'جبن عكاوي,دلي,كيلو,9000,', 'طماطة,خضار,كيلو,1000,'].join('\r\n'), 'AL-MAYA-fresh-products.csv');
   q('piPick').onclick = () => q('piFile').click();
   q('piFile').onchange = async () => {
     const file = q('piFile').files[0]; if (!file) return;
@@ -1890,7 +1892,7 @@ function spaceForm(x, v) {
 const OSEC = [
   ['meat', 'الملحمة', 'لحوم طازجة يومياً', '#fbf1ec'],
   ['veg', 'الخضار', 'خضار وفواكه طازجة', '#eef5e8'],
-  ['deli', 'الديلي', 'أجبان وألبان ولحوم باردة', '#fcf4df'],
+  ['deli', 'الدلي', 'أجبان وألبان ولحوم باردة', '#fcf4df'],
   ['nuts', 'الكرزات', 'مكسرات وكرزات محمّصة', '#f6eee4'],
   ['food', 'المواد الغذائية', 'مواد غذائية وبقالة', '#f5f1ec'],
   ['sweets', 'الحلويات', 'حلويات وشوكولاتة وبسكويت', '#fbeef2'],
@@ -2315,13 +2317,26 @@ function pageLayout(n) {
   else grid(3, 3, 1);
   return out;
 }
-function footerBar(c, set, h, page) {
+// شارة Powered by ALBARO (بالأزرق مع شعار B) — ترجع عرضها
+function poweredPill(c, logo, x, cy, s = 1) {
+  const f1 = 10.5 * s, f2 = 12 * s, ls = 17 * s, h = 26 * s, gap = 4 * s;
+  const w1 = tw(c, 'Powered by', f1, 500), w2 = tw(c, 'ALBARO', f2, 900), w = 5 * s + ls + 6 * s + w1 + gap + w2 + 11 * s;
+  c.fillStyle = '#fff'; rr(c, x, cy - h / 2, w, h, h / 2); c.fill();
+  if (logo) drawContain(c, logo, x + 5 * s, cy - ls / 2, ls, ls);
+  let tx = x + 5 * s + ls + 6 * s;
+  txt(c, 'Powered by', tx, cy + 1, f1, 500, '#4b5f86', 'left'); tx += w1 + gap;
+  txt(c, 'ALBARO', tx, cy + 1, f2, 900, '#1d4ed8', 'left');
+  return w;
+}
+function footerBar(c, set, h, page, albaro) {
   c.fillStyle = FR.RED; c.fillRect(0, FR.H - h, FR.W, h);
   const y = FR.H - h / 2;
   txt(c, 'AL-MAYA Hyper Market', FR.W - 48, y, 17, 800, '#fff', 'right');
   const bw = tw(c, 'AL-MAYA Hyper Market', 17, 800);
-  txt(c, `من ${iqDate(set.from)} لغاية ${iqDate(set.to)} · الأسعار سارية حتى نفاد الكمية`, FR.W - 48 - bw - 20, y + 1, 14, 500, '#fbe3d6', 'right', FR.W - 48 - bw - 20 - (page ? 100 : 48));
-  if (page) { c.fillStyle = '#fff'; c.beginPath(); c.arc(48 + 17, y, 17, 0, Math.PI * 2); c.fill(); txt(c, String(page), 48 + 17, y + 1, 17, 900, FR.RED, 'center'); }
+  let lx = 48 + poweredPill(c, albaro, 48, y, 1) + 12;
+  if (page) { c.fillStyle = '#fff'; c.beginPath(); c.arc(lx + 17, y, 17, 0, Math.PI * 2); c.fill(); txt(c, String(page), lx + 17, y + 1, 17, 900, FR.RED, 'center'); lx += 34 + 12; }
+  const tr = FR.W - 48 - bw - 20;
+  txt(c, page ? 'الأسعار سارية حتى نفاد الكمية' : `العروض لغاية ${iqDate(set.to)} · الأسعار سارية حتى نفاد الكمية`, tr, y + 1, 14, 500, '#fbe3d6', 'right', tr - lx);
 }
 function newPage(k) {
   const cv = document.createElement('canvas'); cv.width = FR.W * k; cv.height = FR.H * k;
@@ -2345,7 +2360,7 @@ function flyerPlan(items) {
 }
 async function renderFlyer(set, items, k = 2) {
   await loadFlyerFonts();
-  const theme = offerTheme(set), logo = set.showLogo !== false ? await loadImg('logo.png') : null, mark = await loadImg('mark.png');
+  const theme = offerTheme(set), logo = set.showLogo !== false ? await loadImg('logo.png') : null, mark = await loadImg('mark.png'), albaro = await loadImg('albaro.png');
   const imgs = await itemImages(items);
   const { pages, heroes } = flyerPlan(items);
   const out = [];
@@ -2376,7 +2391,7 @@ async function renderFlyer(set, items, k = 2) {
       txt(c, 'ص ' + p, x + 12, yy + 20, 13, 700, FR.RED, 'left');
       txt(c, n, x + colW - 12, yy + 19, 16, 800, FR.INK, 'right', colW - 60);
     });
-    footerBar(c, set, 64, 0);
+    footerBar(c, set, 64, 0, albaro);
     out.push(cv);
   }
   // section pages
@@ -2392,7 +2407,7 @@ async function renderFlyer(set, items, k = 2) {
     c.fillStyle = '#fff'; rr(c, bx, 62, bw, 54, 14); c.fill();
     txt(c, dl, bx + bw / 2, 78, 12, 700, FR.RED, 'center'); txt(c, dv, bx + bw / 2, 100, 18, 900, FR.RED, 'center');
     pageLayout(pg.items.length).forEach((L, i) => (L.hz ? priceCardH : priceCard)(c, pg.items[i], imgs[pg.items[i].barcode], L.x, L.y, L.w, L.h, L.s, mark));
-    footerBar(c, set, 58, pi + 2);
+    footerBar(c, set, 58, pi + 2, albaro);
     out.push(cv);
   });
   return out;
@@ -2690,6 +2705,7 @@ function drawScene(c, V, s, lt) {
       withAlpha(c, ease(seg(lt, 1.3, 1.8)), () => txt(c, 'الأسعار سارية حتى نفاد الكمية', VW / 2, 815, 28, 500, '#fbe3d6', 'center'));
       withAlpha(c, ease(seg(lt, 1.7, 2.2)), () => txt(c, setSub(set), VW / 2, 960, 40, 800, accent, 'center', 640));
     }
+    withAlpha(c, ease(seg(lt, 0.3, 0.8)), () => poweredPill(c, V.albaro, 36, VH - 56, 1.7));
     return;
   }
   // product scene
@@ -2745,12 +2761,12 @@ function drawVideoFrame(c, V, t, bufA, bufB) {
 }
 async function prepVideo(set, items) {
   await loadFlyerFonts();
-  const theme = offerTheme(set), logo = await loadImg('logo.png'), mark = await loadImg('mark.png');
+  const theme = offerTheme(set), logo = await loadImg('logo.png'), mark = await loadImg('mark.png'), albaro = await loadImg('albaro.png');
   const { scenes, T } = vidPlan(set, items);
   const imgs = await itemImages(scenes.filter(s => s.it).map(s => s.it));
   const R = Math.random, styleSets = [['slide'], ['zoom'], ['circle'], ['slide', 'zoom'], ['circle', 'slide'], ['zoom', 'circle', 'slide']];
   const flakes = Array.from({ length: 70 }, () => ({ x: R() * VW, y: R() * VH, v: 40 + R() * 70, r: 2 + R() * 4, w: 0.6 + R(), p: R() * 6 }));
-  return { set, theme, logo, mark, imgs, scenes, T, flakes, styles: styleSets[Math.floor(R() * styleSets.length)], accent: R() < 0.5 ? FR.GOLD : '#ffffff' };
+  return { set, theme, logo, mark, albaro, imgs, scenes, T, flakes, styles: styleSets[Math.floor(R() * styleSets.length)], accent: R() < 0.5 ? FR.GOLD : '#ffffff' };
 }
 function pickMime() {
   // H.264 في MP4 أولاً لأنه يشتغل على واتساب والآيفون
