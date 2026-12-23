@@ -8,7 +8,7 @@ const ALBARO_URL = 'https://albaro-accounting-26c06.web.app';
 
 const CATS = ['لحوم', 'كرزات', 'ديلي', 'خضار'];
 const CART_KEY = 'almaya-fresh-cart', INFO_KEY = 'almaya-fresh-info', ORDERS_KEY = 'almaya-fresh-orders', THANKS_KEY = 'almaya-fresh-thanks';
-const DEFAULT_THANKS = window.ALMAYA_THANKS || ['شكراً لاختيارك الماية.'];
+const DEFAULT_THANKS = window.ALMAYA_THANKS || ['شكراً لاختيارك المايا.'];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const latin = s => String(s ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const norm = s => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
@@ -88,7 +88,7 @@ onSnapshot(doc(db, 'catalog', 'fresh'), s => {
 
 function render() {
   const sz = season();
-  document.getElementById('season').innerHTML = sz ? `<section class="season" style="--garland:${sz.garland}"><div class="sart">${sz.svg}</div><div class="stxt"><h1>${esc(sz.title)}</h1><p>${esc(sz.sub)} · من عائلة الماية</p></div></section>` : '';
+  document.getElementById('season').innerHTML = sz ? `<section class="season" style="--garland:${sz.garland}"><div class="sart">${sz.svg}</div><div class="stxt"><h1>${esc(sz.title)}</h1><p>${esc(sz.sub)} · من عائلة المايا</p></div></section>` : '';
   document.getElementById('intro').classList.toggle('hide', !!sz);
   const closed = CAT.open === false, night = !closed && !inHours(), H = hours();
   document.getElementById('notice').innerHTML = (closed ? '<div class="closed">استقبال الطلبات متوقف حالياً. يمكنك تصفح الأصناف والطلب لاحقاً.</div>' : '')
@@ -278,7 +278,7 @@ function renderOrderBanner() {
       const done = d.status === 'canceled' || (d.status === 'done' && d.rating);
       const unread = d.lastMsgFrom === 'staff' && (toMs(d.lastMsgAt) > (load('almaya-fresh-seen-' + o.id, 0)));
       box.innerHTML = done ? '' : `<button class="obanner ${d.status === 'awaiting' ? 'hot' : ''}" id="obOpen"><span class="dotst"></span><span class="main"><b>طلبك <span dir="ltr">#${esc(d.code)}</span>: ${esc(d.status === 'done' && !d.rating ? 'قيّم طلبك' : STATUS[d.status] || '')}</b>
-        <small>${d.status === 'awaiting' ? 'اضغط لعرض رسوم التوصيل والموافقة' : unread ? 'لديك رسالة جديدة من فريق الماية' : 'اضغط لمتابعة الطلب'}</small></span>${unread ? '<i class="mdot"></i>' : ''}${ic(I.chev)}</button>`;
+        <small>${d.status === 'awaiting' ? 'اضغط لعرض رسوم التوصيل والموافقة' : unread ? 'لديك رسالة جديدة من فريق المايا' : 'اضغط لمتابعة الطلب'}</small></span>${unread ? '<i class="mdot"></i>' : ''}${ic(I.chev)}</button>`;
       box.querySelector('#obOpen')?.addEventListener('click', () => openTrack(o.id));
     }, () => { box.innerHTML = ''; });
   }
@@ -311,13 +311,13 @@ function openTrack(id) {
     box.innerHTML = `${head('طلب #' + (o.code || ''))}
       ${o.status === 'canceled' ? `<div class="closed">تم إلغاء الطلب${o.cancelReason ? ': ' + esc(o.cancelReason) : ''}</div>` : `<ol class="steps">${step(1, 'تم إرسال الطلب', cur)}${step(2, 'رسوم التوصيل', cur)}${step(3, 'قيد التجهيز', cur)}${step(4, 'خرج للتوصيل', cur)}</ol>`}
       ${o.preorder && o.status === 'new' ? `<div class="hours">${ic(I.clock)}<span>طلبك مسبق، وسيبدأ تجهيزه مع بداية الدوام.</span></div>` : ''}
-      ${o.status === 'awaiting' ? `<div class="feecard"><p>حدّد فريق الماية رسوم التوصيل إلى عنوانك</p><div class="feerow"><span>رسوم التوصيل</span><b>${esc(money(fee))}</b></div><div class="feerow big"><span>الإجمالي مع التوصيل</span><b>${esc(money(grand))}</b></div>
+      ${o.status === 'awaiting' ? `<div class="feecard"><p>حدّد فريق المايا رسوم التوصيل إلى عنوانك</p><div class="feerow"><span>رسوم التوصيل</span><b>${esc(money(fee))}</b></div><div class="feerow big"><span>الإجمالي مع التوصيل</span><b>${esc(money(grand))}</b></div>
         <button class="btn" id="tkOk">${ic(I.check)} موافق، جهّزوا طلبي</button><button class="btn line" id="tkNo" style="margin-top:8px">إلغاء الطلب</button></div>` : ''}
       <p class="tkstatus">${esc(STATUS[o.status] || '')}${o.claimedName && ['preparing', 'awaiting'].includes(o.status) ? ` · <span class="mute">يجهّزه ${esc(o.claimedName)}</span>` : ''}</p>
       ${o.status === 'done' ? (o.rating ? `<div class="rated">${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}<span>شكراً لتقييمك</span></div>` : `<div class="rate"><b>كيف كانت تجربتك مع هذا الطلب؟</b><div class="stars" id="stars">${[1, 2, 3, 4, 5].map(n => `<button data-r="${n}" aria-label="${n} من 5">${ic(I.star)}</button>`).join('')}</div><textarea class="in" id="rNote" rows="2" maxlength="300" placeholder="ملاحظتك (اختياري)"></textarea><button class="btn" id="rSend" disabled>إرسال التقييم</button></div>`) : ''}
       <details class="tkitems"><summary>${(o.items || []).length} ${plural((o.items || []).length)} · ${esc(money(o.total))}${fee ? ` + توصيل ${esc(money(fee))}` : ''}</summary>
         ${(o.items || []).map(it => `<div class="ci"><div class="info"><b>${esc(it.name)}</b><small>${esc(num(it.qty))} ${esc(it.unit)} × ${esc(num(it.price))}</small></div><span class="lt">${esc(num(it.total))}</span></div>`).join('')}</details>
-      ${o.status !== 'canceled' ? `<div class="chat"><h4>${ic(I.chat)} محادثة مع فريق الماية</h4><div class="msgs" id="msgs"></div>
+      ${o.status !== 'canceled' ? `<div class="chat"><h4>${ic(I.chat)} محادثة مع فريق المايا</h4><div class="msgs" id="msgs"></div>
         <form class="composer" id="chatF"><input class="in" id="chatIn" maxlength="500" placeholder="اكتب رسالتك..." value="${esc(keepChat)}"><button class="btn" aria-label="إرسال">${ic(I.send)}</button></form></div>` : ''}
       ${o.status === 'new' ? '<button class="btn line" id="tkCancel" style="margin-top:14px">إلغاء الطلب</button>' : ''}`;
     box.querySelector('#tkOk')?.addEventListener('click', e => act(e.target.closest('button'), { status: 'preparing', customerAt: serverTimestamp() }, 'تم تأكيد طلبك'));
@@ -341,7 +341,7 @@ function openTrack(id) {
   }
   function drawChat() {
     const box = s.el.querySelector('#msgs'); if (!box) return;
-    box.innerHTML = msgs.length ? msgs.map(m => `<div class="msg ${m.from === 'customer' ? 'me' : ''}">${m.from === 'staff' ? `<b>${esc(m.name || 'فريق الماية')}</b>` : ''}<span>${esc(m.text)}</span></div>`).join('') : '<p class="mute" style="text-align:center;font-size:13px;margin:8px 0">لديك سؤال عن طلبك؟ اكتب لنا هنا.</p>';
+    box.innerHTML = msgs.length ? msgs.map(m => `<div class="msg ${m.from === 'customer' ? 'me' : ''}">${m.from === 'staff' ? `<b>${esc(m.name || 'فريق المايا')}</b>` : ''}<span>${esc(m.text)}</span></div>`).join('') : '<p class="mute" style="text-align:center;font-size:13px;margin:8px 0">لديك سؤال عن طلبك؟ اكتب لنا هنا.</p>';
     box.scrollTop = box.scrollHeight;
     if (ord && ord.lastMsgAt) save('almaya-fresh-seen-' + id, toMs(ord.lastMsgAt));
   }
@@ -365,7 +365,7 @@ function toast(t) { document.querySelector('.toast')?.remove(); const d = docume
 function activeFlyers() { const until = CAT.flyersUntil; if (until && until < dayKey()) return []; return CAT.flyers || []; }
 function openOffers() {
   const fl = activeFlyers();
-  const s = sheet(`<div class="vhead"><h3>عروض الماية</h3><span class="vcount" id="vc" dir="ltr">${fl.length ? `1 / ${fl.length}` : ''}</span>${fl.length ? `<button class="x" id="vz" aria-label="تكبير">${ic(I.zoom)}</button>` : ''}<button class="x" data-close aria-label="إغلاق">${ic(I.x)}</button></div>
+  const s = sheet(`<div class="vhead"><h3>عروض المايا</h3><span class="vcount" id="vc" dir="ltr">${fl.length ? `1 / ${fl.length}` : ''}</span>${fl.length ? `<button class="x" id="vz" aria-label="تكبير">${ic(I.zoom)}</button>` : ''}<button class="x" data-close aria-label="إغلاق">${ic(I.x)}</button></div>
     ${fl.length ? `<div class="slides" id="sl">${fl.map(f => `<div class="slide"><div class="simg" data-coll="media" data-img="${esc(f.id)}" data-v="${esc(f.v)}"><span class="phi"><span class="spin"></span></span></div></div>`).join('')}</div>
       ${CAT.flyersUntil ? `<p class="vuntil">العروض سارية حتى ${esc(CAT.flyersUntil.split('-').reverse().join('/'))}</p>` : ''}`
       : `<div class="done" style="padding:60px 16px"><span class="ok" style="background:var(--red-s);color:var(--red)">${ic(I.tag)}</span><h1 style="font-size:22px">لا توجد عروض حالياً</h1><p style="color:var(--mute)">تابعنا، العروض الجديدة تظهر هنا أولاً.</p></div>`}`, 'viewer');
@@ -382,13 +382,13 @@ function openOffers() {
 function openSpaces() {
   const sp = (CAT.spaces || []).slice().sort((a, b) => (a.status === 'booked') - (b.status === 'booked'));
   const wa = latin(CAT.waNumber || '').replace(/\D/g, '');
-  const s = sheet(`${head('فرص الاستثمار في الماية')}<p class="mute" style="margin:-4px 0 12px">مساحات للإيجار والاستثمار والإعلان داخل AL-MAYA Hyper Market.</p>
+  const s = sheet(`${head('فرص الاستثمار في المايا')}<p class="mute" style="margin:-4px 0 12px">مساحات للإيجار والاستثمار والإعلان داخل AL-MAYA Hyper Market.</p>
     ${sp.length ? sp.map(x => `<div class="space ${x.status === 'booked' ? 'res' : ''}">
       ${x.imgV ? `<div class="spimg" data-coll="media" data-img="${esc(x.imgId || x.id)}" data-v="${esc(x.imgV)}"><span class="phi">${ic(I.building)}</span></div>` : ''}
       <div class="spbd"><div class="sph"><b>${esc(x.title)}</b><span class="st ${x.status === 'booked' ? 'r' : 'a'}">${x.status === 'booked' ? 'محجوز' : 'متاح'}</span></div>
       <div class="sptags">${x.type ? `<span>${esc(x.type)}</span>` : ''}${x.area ? `<span>${esc(num(x.area))} م²</span>` : ''}${x.fit ? `<span>يناسب: ${esc(x.fit)}</span>` : ''}</div>
       ${x.desc ? `<p>${esc(x.desc)}</p>` : ''}<p class="spprice">${x.price ? esc(money(x.price)) + (x.period ? ' / ' + esc(x.period) : '') : 'السعر عند التواصل'}</p>
-      ${x.status === 'booked' ? '' : `<div class="spact">${wa ? `<a class="btn wa" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('مرحباً، أنا مهتم بـ «' + x.title + '» في الماية هايبر ماركت، أرجو تزويدي بالتفاصيل.')}" target="_blank" rel="noopener">${ic(I.wa)} واتساب</a>` : ''}<button class="btn line" data-lead="${esc(x.id)}">سجّل اهتمامك</button></div>`}</div></div>`).join('')
+      ${x.status === 'booked' ? '' : `<div class="spact">${wa ? `<a class="btn wa" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('مرحباً، أنا مهتم بـ «' + x.title + '» في المايا هايبر ماركت، أرجو تزويدي بالتفاصيل.')}" target="_blank" rel="noopener">${ic(I.wa)} واتساب</a>` : ''}<button class="btn line" data-lead="${esc(x.id)}">سجّل اهتمامك</button></div>`}</div></div>`).join('')
       : `<div class="done" style="padding:40px 16px"><span class="ok" style="background:var(--red-s);color:var(--red)">${ic(I.building)}</span><h1 style="font-size:20px">لا توجد مساحات متاحة حالياً</h1><p style="color:var(--mute)">تابعنا، نعلن هنا عن أي مساحة جديدة.</p></div>`}`, 'full');
   s.el.querySelectorAll('[data-img]').forEach(el => io ? io.observe(el) : showImg(el));
   s.el.onclick = e => { const b = e.target.closest('[data-lead]'); if (b) { const x = sp.find(y => y.id === b.dataset.lead); if (x) leadForm(x); } };
@@ -409,7 +409,7 @@ function leadForm(x) {
     if (phone.replace(/\D/g, '').length < 7) return err.textContent = 'يرجى كتابة رقم هاتف صحيح';
     try {
       await setDoc(doc(collection(db, 'leads')), { spaceId: x.id, spaceTitle: String(x.title).slice(0, 120), name: name.slice(0, 80), phone: phone.slice(0, 20), business: f.b.value.trim().slice(0, 120), note: f.t.value.trim().slice(0, 500), status: 'new', createdAt: serverTimestamp() });
-      s.el.innerHTML = `<div class="done"><span class="ok">${ic(I.check)}</span><h1 style="font-size:22px">وصلنا اهتمامك</h1><p style="color:var(--mute)">ستتواصل معك إدارة الماية قريباً.</p><button class="btn" data-close>حسناً</button></div>`;
+      s.el.innerHTML = `<div class="done"><span class="ok">${ic(I.check)}</span><h1 style="font-size:22px">وصلنا اهتمامك</h1><p style="color:var(--mute)">ستتواصل معك إدارة المايا قريباً.</p><button class="btn" data-close>حسناً</button></div>`;
     } catch (x2) { err.textContent = 'تعذّر الإرسال، حاول مرة أخرى'; }
   };
 }
@@ -423,8 +423,8 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 function install() {
   if (installEvt) { installEvt.prompt(); installEvt = null; render(); return; }
-  if (isAndroid) { sheet(`${head('ثبّت تطبيق الماية')}<ol class="howto"><li>اضغط زر القائمة <b>⋮</b> أعلى المتصفح.</li><li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>اضغط <b>تثبيت</b>، وستظهر أيقونة الماية على شاشتك.</li></ol><button class="btn" data-close>حسناً</button>`); return; }
-  sheet(`${head('ثبّت تطبيق الماية')}<ol class="howto"><li>اضغط زر <b>المشاركة</b> في أسفل Safari (المربع والسهم للأعلى).</li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>اضغط <b>إضافة</b>، وستظهر أيقونة الماية على شاشتك.</li></ol><button class="btn" data-close>حسناً</button>`);
+  if (isAndroid) { sheet(`${head('ثبّت تطبيق المايا')}<ol class="howto"><li>اضغط زر القائمة <b>⋮</b> أعلى المتصفح.</li><li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>اضغط <b>تثبيت</b>، وستظهر أيقونة المايا على شاشتك.</li></ol><button class="btn" data-close>حسناً</button>`); return; }
+  sheet(`${head('ثبّت تطبيق المايا')}<ol class="howto"><li>اضغط زر <b>المشاركة</b> في أسفل Safari (المربع والسهم للأعلى).</li><li>اختر <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>اضغط <b>إضافة</b>، وستظهر أيقونة المايا على شاشتك.</li></ol><button class="btn" data-close>حسناً</button>`);
 }
 
 /* ---------- links: #o=<order> #offers #spaces ---------- */

@@ -15,6 +15,7 @@ const $app = document.getElementById('app');
 
 /* ---------------- helpers ---------------- */
 const ICONS = {
+  video: '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3z"/>',
   barcode: '<path d="M4 5v14M7.5 5v14M10 5v14M13.5 5v14M17 5v14M20 5v14"/>',
   print: '<path d="M7 9V3.5h10V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
   file: '<path d="M14 3.5H6.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h5.5M8.5 13h7M8.5 16.5h7"/>',
@@ -114,7 +115,7 @@ const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platfo
 const DEV_NAME = 'Ali Baroud';
 const CREDIT = `© 2026 ALBARO Software / ${DEV_NAME}. All rights reserved.`;
 const ALBARO_URL = 'https://albaro-accounting-26c06.web.app';
-const creditHTML = () => `<div class="credit-wrap" dir="ltr"><a class="powered" href="${ALBARO_URL}" target="_blank" rel="noopener"><img src="albaro.png" alt="ALBARO"><span>Powered by <b>ALBARO</b> Software</span></a>
+const creditHTML = () => `<div class="credit-wrap" dir="ltr"><a class="powered blue" href="${ALBARO_URL}" target="_blank" rel="noopener"><img src="albaro.png" alt="ALBARO"><span>Powered by <b>ALBARO</b></span></a>
   <a class="albaro-url" href="${ALBARO_URL}" target="_blank" rel="noopener">albaro-accounting-26c06.web.app</a>
   <p class="credit">© 2026 <b>ALBARO Software</b> / ${esc(DEV_NAME)}. All rights reserved.</p></div>`;
 const poweredChip = (full = false) => full
@@ -208,7 +209,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.inst
 
 /* ---------------- auth screens ---------------- */
 const splash = () => `<div class="splash"><div><img src="logo.png" alt="${esc(SHOP)}"><div class="spin"></div></div></div>`;
-const authWrap = inner => `<div class="auth"><div class="auth-top">${poweredChip(true)}</div><img class="logo" src="logo.png" alt="${esc(SHOP)}">${inner}<div class="auth-foot">${creditHTML()}</div></div>`;
+const authWrap = inner => `<div class="auth"><img class="logo" src="logo.png" alt="${esc(SHOP)}">${inner}<div class="auth-foot">${creditHTML()}</div></div>`;
 
 function renderNotConfigured() {
   $app.innerHTML = authWrap(`<form><h1>التطبيق غير مرتبط بعد</h1>
@@ -429,7 +430,7 @@ function renderShell() {
   const tabs = navTabs();
   $app.innerHTML = `
   <header class="top"><img class="mark" src="mark.png" alt=""><div class="who"><b dir="ltr">${esc(SHOP.split(' ')[0])}</b><small id="whoLine"></small></div>
-    ${poweredChip()}
+    <span style="flex:1"></span>
     <button class="hoff" id="offBtn" aria-label="العروض">${ic('tag')}<span>العروض</span></button>
     <button class="icon-btn" id="menuBtn" aria-label="القائمة">${ic('menu')}</button></header>
   <main id="view"></main>
@@ -1429,7 +1430,7 @@ function fillMedia(el) { mediaSrc(el.dataset.media, el.dataset.v).then(src => { 
 const lazyMedia = root => root.querySelectorAll('[data-media]').forEach(el => mediaIO ? mediaIO.observe(el) : fillMedia(el));
 function openOffersStaff() {
   const cat = S.catalog || catalogOf(), fl = cat.flyersUntil && cat.flyersUntil < dayKey() ? [] : (cat.flyers || []);
-  const s = sheet(`${sheetHead('عروض الماية')}${fl.length ? `<p class="mute" style="margin:-6px 0 10px">${fl.length} صفحة${cat.flyersUntil ? ` · سارية حتى ${esc(cat.flyersUntil.split('-').reverse().join('/'))}` : ''}</p>
+  const s = sheet(`${sheetHead('عروض المايا')}${fl.length ? `<p class="mute" style="margin:-6px 0 10px">${fl.length} صفحة${cat.flyersUntil ? ` · سارية حتى ${esc(cat.flyersUntil.split('-').reverse().join('/'))}` : ''}</p>
     <div class="flyview">${fl.map(f => `<div class="flyimg" data-media="${esc(f.id)}" data-v="${esc(f.v)}"><div class="spin"></div></div>`).join('')}</div>
     <div class="actions"><button class="btn line" id="ofS">${ic('share')} مشاركة رابط العروض</button></div>`
     : `<div class="empty">${ic('tag')}<p style="font-weight:800;font-size:18px;margin:8px 0 4px;color:var(--ink)">لا توجد عروض حالياً</p>${can('stock') ? 'أضف صفحات العروض من «المخزون» ← صفحات العروض' : ''}</div>`}`);
@@ -1439,17 +1440,20 @@ function openOffersStaff() {
 
 /* ---------------- stock (fresh products) ---------------- */
 async function drawImage(file, w, h, maxLen, crop = true) {
+  // crop: true = قص للمقاس · false = تصغير فقط · 'pad' = الصورة كاملة داخل مربع أبيض بدون قص
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
     const nw = img.naturalWidth, nh = img.naturalHeight;
     let sx = 0, sy = 0, sw = nw, sh = nh;
-    if (crop) { const r = w / h; if (nw / nh > r) { sw = nh * r; sx = (nw - sw) / 2; } else { sh = nw / r; sy = (nh - sh) / 2; } }
-    else { const k = Math.min(1, w / nw); w = Math.round(nw * k); h = Math.round(nh * k); }
+    let dx = 0, dy = 0, dw = w, dh = h;
+    if (crop === 'pad') { const k = Math.min(w / nw, h / nh) * 0.94; dw = nw * k; dh = nh * k; dx = (w - dw) / 2; dy = (h - dh) / 2; }
+    else if (crop) { const r = w / h; if (nw / nh > r) { sw = nh * r; sx = (nw - sw) / 2; } else { sh = nw / r; sy = (nh - sh) / 2; } }
+    else { const k = Math.min(1, w / nw); w = Math.round(nw * k); h = Math.round(nh * k); dw = w; dh = h; }
     let out = '', q = 0.8, sc = 1;
     for (let t = 0; t < 10; t++) {
       const c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
-      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, sx, sy, sw, sh, dx * sc, dy * sc, dw * sc, dh * sc);
       out = c.toDataURL('image/jpeg', q);
       if (out.length < maxLen) break;
       if (q > 0.55) q -= 0.08; else sc *= 0.85;
@@ -1457,7 +1461,7 @@ async function drawImage(file, w, h, maxLen, crop = true) {
     return out;
   } finally { URL.revokeObjectURL(url); }
 }
-const squareImage = (file, size = 480) => drawImage(file, size, size, 90000);
+const squareImage = (file, size = 480) => drawImage(file, size, size, 90000, 'pad');
 const IMG_CACHE = {};
 function loadThumbs(root) {
   root.querySelectorAll('[data-thumb]').forEach(el => {
@@ -1724,7 +1728,7 @@ function pageSettings(v) {
 
 /* ---------------- offer flyers ---------------- */
 function flyersManager() {
-  const s = sheet(`${sheetHead('صفحات العروض')}<p class="mute" style="margin:-4px 0 10px">صور صفحات عروض الماية (فلاير). تظهر للزبائن وللموظفين بزر «العروض». الترتيب هنا هو ترتيب العرض.</p>
+  const s = sheet(`${sheetHead('صفحات العروض')}<p class="mute" style="margin:-4px 0 10px">صور صفحات عروض المايا (فلاير). تظهر للزبائن وللموظفين بزر «العروض». الترتيب هنا هو ترتيب العرض.</p>
     <div id="flL"></div>
     <input type="file" id="flF" class="hide" accept="image/*" multiple>
     <button class="btn ghost full" id="flAdd">${ic('image')} إضافة صفحات (صور)</button>
@@ -1799,7 +1803,7 @@ VIEWS.spaces = async (v, soft) => {
       <div class="mute" style="font-size:13px">${esc(x.type)}${x.area ? ` · ${esc(num(x.area))} م²` : ''} · ${x.price ? esc(money(x.price)) + (x.period ? ' / ' + esc(x.period) : '') : 'السعر عند التواصل'}</div>
       ${x.fit ? `<div style="font-size:13px">مناسب لـ: ${esc(x.fit)}</div>` : ''}
       <div class="cact"><button class="btn sm line" data-sp="${esc(x.id)}">${ic('edit')} تعديل</button><button class="btn sm ghost" data-tg="${esc(x.id)}">${x.status === 'booked' ? 'تعليم متاح' : 'تعليم محجوز'}</button></div></div></div>`).join('')
-      : `<div class="empty">لا توجد مساحات بعد. أضف المحلات والأكشاك والمساحات الإعلانية المتاحة داخل الماية.</div>`;
+      : `<div class="empty">لا توجد مساحات بعد. أضف المحلات والأكشاك والمساحات الإعلانية المتاحة داخل المايا.</div>`;
     lazyMedia(body);
     body.onclick = async e => {
       const a = e.target.closest('[data-sp]'), t = e.target.closest('[data-tg]');
@@ -1821,7 +1825,7 @@ VIEWS.spaces = async (v, soft) => {
     <div class="mute" style="font-size:13px"><span dir="ltr">${esc(r.phone)}</span> · ${esc(fmtDate(tsOf(r)))}</div>
     <div style="font-size:14px;margin-top:4px">المساحة: <b>${esc(r.spaceTitle || '—')}</b>${r.business ? ` · النشاط: ${esc(r.business)}` : ''}</div>
     ${r.note ? `<div class="note-box" style="margin-top:6px">${ic('note')}<span>${esc(r.note)}</span></div>` : ''}
-    <div class="cact"><a class="btn sm line" href="tel:${esc(normPhone(r.phone))}">${ic('phone')} اتصال</a><a class="btn sm wa" target="_blank" rel="noopener" href="${esc(waLink(r.phone, `مرحباً ${r.name}، معك إدارة ${SHOP} بخصوص اهتمامك بـ «${r.spaceTitle || 'مساحة داخل الماية'}».`))}">${ic('wa')} واتساب</a>
+    <div class="cact"><a class="btn sm line" href="tel:${esc(normPhone(r.phone))}">${ic('phone')} اتصال</a><a class="btn sm wa" target="_blank" rel="noopener" href="${esc(waLink(r.phone, `مرحباً ${r.name}، معك إدارة ${SHOP} بخصوص اهتمامك بـ «${r.spaceTitle || 'مساحة داخل المايا'}».`))}">${ic('wa')} واتساب</a>
       ${r.status === 'new' ? `<button class="btn sm ghost" data-done="${esc(r.id)}">${ic('check')} تم التواصل</button>` : ''}</div></div>`).join('')
     : '<div class="empty">لا يوجد مهتمون بعد. عندما يسجّل أحد اهتمامه من صفحة الزبائن سيظهر هنا.</div>';
   body.onclick = async e => {
@@ -1962,9 +1966,9 @@ function offerSetForm(set, v) {
     <label class="f"><span>اسم داخلي (اختياري، لا يُطبع)</span><input class="in" name="nm" maxlength="60" value="${esc(set.name || '')}" placeholder="مثلاً: عروض الأسبوع الأول"></label>
     <div class="row"><label class="f"><span>من تاريخ</span><input class="in ltr" type="date" name="fr" value="${esc(set.from)}" required></label><label class="f"><span>لغاية تاريخ</span><input class="in ltr" type="date" name="to" value="${esc(set.to)}" required></label></div>
     <label class="f"><span>زينة الفلاير</span><select class="in" name="th">${OTHEMES.map(([k, l]) => `<option value="${k}" ${k === (set.theme || 'auto') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label class="f"><span>العنوان الصغير فوق «عروض الماية»</span><input class="in" name="lb" maxlength="30" value="${esc(set.label || '')}" placeholder="${esc(setLabel(set))}"></label>
+    <label class="f"><span>العنوان الصغير فوق «عروض المايا»</span><input class="in" name="lb" maxlength="30" value="${esc(set.label || '')}" placeholder="${esc(setLabel(set))}"></label>
     <label class="f"><span>سطر التهنئة</span><input class="in" name="sb" maxlength="60" value="${esc(set.sub || '')}" placeholder="${esc(setSub(set))}"></label>
-    <label class="check" style="margin-top:0"><input type="checkbox" name="lg" ${set.showLogo !== false ? 'checked' : ''}>إظهار شعار الماية في كل الصفحات</label>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="lg" ${set.showLogo !== false ? 'checked' : ''}>إظهار شعار المايا في كل الصفحات</label>
     <div class="err" id="osErr"></div><button class="btn full">${ic('check')} ${edit ? 'حفظ' : 'إنشاء العرض'}</button>
     ${edit ? `<button type="button" class="btn line full" id="osDel" style="margin-top:8px;color:var(--red)">${ic('trash')} حذف العرض</button>` : ''}</form>`);
   const f = s.el.querySelector('#fOS');
@@ -2035,6 +2039,7 @@ function drawOfferSet(v, soft) {
     }).join('') || `<div class="empty">${all.length ? 'لا توجد أصناف في هذا القسم' : 'لا توجد أصناف بعد. اضغط «إضافة صنف»'}</div>`}</div>
     ${all.length ? `<div class="card oout"><h3>${ic('print')} الطباعة والتصدير</h3>
       <button class="btn full" id="oFly">${ic('image')} الفلاير: معاينة وتنزيل PDF</button>
+      <button class="btn full line" id="oVid" style="margin-top:8px">${ic('video')} فيديو العروض مع موسيقى</button>
       <div class="sgrid"><button class="btn sm line" id="oChg">${ic('file')} كشف تغيير الأسعار</button><button class="btn sm line" id="oRst">${ic('file')} كشف إرجاع الأسعار</button>
       <button class="btn sm line" id="oXls">${ic('download')} الأسعار Excel</button><button class="btn sm line" id="oPub">${ic('upload')} نشر بصفحة العروض</button></div></div>` : ''}`;
   if (soft) window.scrollTo(0, y);
@@ -2050,6 +2055,7 @@ function drawOfferSet(v, soft) {
   v.querySelector('#oRst')?.addEventListener('click', () => priceListPdf(set, all, 'restore'));
   v.querySelector('#oXls')?.addEventListener('click', () => priceCsv(set, all));
   v.querySelector('#oPub')?.addEventListener('click', () => publishFlyer(set, all));
+  v.querySelector('#oVid')?.addEventListener('click', () => videoSheet(set, all));
 }
 
 /* ---------- item form ---------- */
@@ -2116,7 +2122,7 @@ function offerItemForm(it, v, keep) {
   q('oiImg').onclick = () => q('oiFile').click();
   q('oiFile').onchange = async () => {
     const fl = q('oiFile').files[0]; if (!fl) return;
-    try { img = await drawImage(fl, 640, 640, 200000); removeImg = false; q('oiImg').innerHTML = `<img src="${img}" alt="">`; } catch (e) { toast('تعذّرت قراءة الصورة', 'bad'); }
+    try { img = await drawImage(fl, 640, 640, 200000, 'pad'); removeImg = false; q('oiImg').innerHTML = `<img src="${img}" alt="">`; } catch (e) { toast('تعذّرت قراءة الصورة', 'bad'); }
   };
   let scanStream = null, scanTimer = 0;
   function stopScan() { clearInterval(scanTimer); if (scanStream) scanStream.getTracks().forEach(t => t.stop()); scanStream = null; s.el.querySelector('.scanbox')?.remove(); }
@@ -2268,7 +2274,7 @@ function priceCard(c, it, im, x, y, w, h, s, mark) {
   cardBase(c, x, y, w, h);
   c.save(); rr(c, x, y, w, h, 16); c.clip();
   c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x, y, w, ih);
-  if (im) { if (ih / w < 0.6) drawContain(c, im, x + (w - ih) / 2, y, ih, ih, true); else drawContain(c, im, x, y, w, ih, true); }
+  if (im) { c.fillStyle = '#fff'; c.fillRect(x, y, w, ih); drawContain(c, im, x + 6, y + 6, w - 12, ih - 12, false); }
   else noPhoto(c, mark, x, y, w, ih);
   c.restore();
   c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, y + 0.5, w - 1, h - 1, 16); c.stroke();
@@ -2284,7 +2290,7 @@ function priceCardH(c, it, im, x, y, w, h, s, mark) {
   cardBase(c, x, y, w, h);
   c.save(); rr(c, x, y, w, h, 16); c.clip();
   c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x + w - iw, y, iw, h);
-  if (im) drawContain(c, im, x + w - iw, y, iw, h, true); else noPhoto(c, mark, x + w - iw, y, iw, h);
+  if (im) { c.fillStyle = '#fff'; c.fillRect(x + w - iw, y, iw, h); drawContain(c, im, x + w - iw + 8, y + 8, iw - 16, h - 16, false); } else noPhoto(c, mark, x + w - iw, y, iw, h);
   c.restore();
   c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, y + 0.5, w - 1, h - 1, 16); c.stroke();
   discBadge(c, it, x + w - iw + 10 + 25 * s, y + 10 + 25 * s, 25 * s);
@@ -2352,7 +2358,7 @@ async function renderFlyer(set, items, k = 2) {
     if (logo) { logoTile(c, logo, FR.W / 2 - 40, y, 80, 86); y += 86; } else y += 20;
     const lb = setLabel(set), lw = tw(c, lb, 17, 800) + 34;
     c.fillStyle = FR.GOLD; rr(c, FR.W / 2 - lw / 2, y + 14, lw, 30, 6); c.fill(); txt(c, lb, FR.W / 2, y + 30, 17, 800, FR.RED, 'center');
-    txt(c, 'عروض الماية', FR.W / 2, y + 100, 88, 900, '#fff', 'center');
+    txt(c, 'عروض المايا', FR.W / 2, y + 100, 88, 900, '#fff', 'center');
     txt(c, setSub(set), FR.W / 2, y + 162, 22, 500, '#fbe3d6', 'center', 640);
     const dt = `من ${iqDate(set.from)} لغاية ${iqDate(set.to)}`, dw = tw(c, dt, 19, 800) + 48;
     c.fillStyle = '#fff'; rr(c, FR.W / 2 - dw / 2, y + 186, dw, 42, 21); c.fill(); txt(c, dt, FR.W / 2, y + 208, 19, 800, FR.RED, 'center');
@@ -2448,7 +2454,7 @@ async function flyerPreview(set, items) {
     const b = e.currentTarget; b.disabled = true;
     try {
       const files = await Promise.all(pages.map(async (cv, i) => new File([await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9))], `AL-MAYA-offers-${i + 1}.jpg`, { type: 'image/jpeg' })));
-      if (!(await shareBlobs(files, 'عروض الماية'))) files.forEach((fl, i) => setTimeout(() => saveBlob(fl, fl.name), i * 400));
+      if (!(await shareBlobs(files, 'عروض المايا'))) files.forEach((fl, i) => setTimeout(() => saveBlob(fl, fl.name), i * 400));
     } finally { b.disabled = false; }
   };
 }
@@ -2526,7 +2532,296 @@ async function publishFlyer(set, items) {
     old.forEach(id => deleteDoc(doc(db, 'media', id)).catch(() => {}));
     await updateDoc(doc(db, 'offerSets', set.id), { publishedAt: serverTimestamp() }).catch(() => {});
     t.close(); toast('تم نشر العروض للزبائن والموظفين', 'good');
+    videoSheet(set, items, true);
   } catch (x) { t.close(); toast(errMsg(x), 'bad'); }
+}
+
+/* ---------------- offers video (فيديو العروض) ---------------- */
+// موسيقى مولّدة داخل البرنامج (لحن Jingle Bells تراثي وملكية عامة، والباقي ألحان أصلية)
+const VW = 720, VH = 1280;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const ease = x => 1 - Math.pow(1 - clamp01(x), 3);
+const easeBack = x => { x = clamp01(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const seg = (t, a, b) => clamp01((t - a) / (b - a));
+
+/* --- music --- */
+const NOTE_I = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
+const freq = n => { const m = n.match(/^([A-G][#b]?)(\d)$/); return 440 * Math.pow(2, (NOTE_I[m[1]] + (Number(m[2]) - 4) * 12 - 9) / 12); };
+function noiseBuf(ctx) { const b = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+const INST = {
+  bell(ctx, out, t, f, dur, v = 0.22) {
+    [[1, 1], [2, 0.32], [3.01, 0.12], [4.2, 0.05]].forEach(([k, a]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * k;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * a, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.5, dur * 1.6) / (k > 2 ? 2 : 1));
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 2);
+    });
+  },
+  pluck(ctx, out, t, f, dur, v = 0.16) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter(); o.type = 'triangle'; o.frequency.value = f;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(4000, t); lp.frequency.exponentialRampToValueAtTime(700, t + 0.3);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.6, dur + 0.25));
+    o.connect(lp); lp.connect(g); g.connect(out); o.start(t); o.stop(t + 0.8);
+  },
+  bass(ctx, out, t, f, dur, v = 0.28) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.setValueAtTime(v, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  },
+  shaker(ctx, out, t, nb, v = 0.05, hp = 7000, len = 0.07) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = nb; f.type = 'highpass'; f.frequency.value = hp;
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + len + 0.02);
+  },
+  kick(ctx, out, t, v = 0.5) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.3);
+  },
+  tek(ctx, out, t, nb, v = 0.12) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = nb; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.2;
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + 0.1);
+  }
+};
+const MELODY = {
+  // Jingle Bells (James Lord Pierpont, 1857: ملكية عامة)
+  xmas: { bpm: 168, inst: 'bell', oct: 1, notes: 'E4 1,E4 1,E4 2,E4 1,E4 1,E4 2,E4 1,G4 1,C4 1.5,D4 .5,E4 4,F4 1,F4 1,F4 1.5,F4 .5,F4 1,E4 1,E4 1,E4 .5,E4 .5,E4 1,D4 1,D4 1,E4 1,D4 2,G4 2,E4 1,E4 1,E4 2,E4 1,E4 1,E4 2,E4 1,G4 1,C4 1.5,D4 .5,E4 4,F4 1,F4 1,F4 1.5,F4 .5,F4 1,E4 1,E4 1,E4 .5,E4 .5,G4 1,G4 1,F4 1,D4 1,C4 4',
+    chords: 'C C C C F C D G C C C C F C G C' },
+  // لحن أصلي على مقام الحجاز
+  ramadan: { bpm: 96, inst: 'pluck', oct: 0, notes: 'D4 .5,Eb4 .5,F#4 1,G4 .5,F#4 .5,Eb4 1,D4 2,A4 .5,G4 .5,F#4 1,G4 .5,A4 .5,Bb4 1,A4 2,Bb4 .5,A4 .5,G4 .5,F#4 .5,G4 1,Eb4 1,F#4 .5,Eb4 .5,D4 1,D4 2,D4 .5,F#4 .5,A4 1,Bb4 .5,A4 .5,G4 1,F#4 1,G4 .5,F#4 .5,Eb4 1,D4 1,Eb4 .5,F#4 .5,G4 1,F#4 .5,Eb4 .5,D4 3',
+    chords: 'D D G D G D D D' },
+  // لحن أصلي حماسي
+  pop: { bpm: 118, inst: 'bell', oct: 1, notes: 'E4 .5,G4 .5,C5 1,B4 .5,G4 .5,A4 1,G4 .5,E4 .5,D4 1,E4 1,G4 2,E4 .5,G4 .5,C5 1,D5 .5,C5 .5,A4 1,G4 .5,A4 .5,G4 1,E4 1,C4 2,F4 .5,A4 .5,C5 1,B4 .5,A4 .5,G4 1,E4 .5,G4 .5,A4 1,G4 1,E4 2,D4 .5,E4 .5,G4 1,A4 .5,G4 .5,E4 1,D4 .5,E4 .5,C4 1,D4 1,C4 2',
+    chords: 'C Am F G C Am F C' }
+};
+const CHORD_ROOT = { C: ['C2', 'G2'], F: ['F2', 'C3'], G: ['G2', 'D3'], D: ['D2', 'A2'], Am: ['A2', 'E3'], 'D7': ['D2', 'A2'] };
+const CHORD_TONES = { C: ['C4', 'E4', 'G4'], F: ['F4', 'A4', 'C5'], G: ['G4', 'B4', 'D5'], D: ['D4', 'F#4', 'A4'], Am: ['A4', 'C5', 'E5'] };
+async function renderMusic(kind, T) {
+  const sr = 44100, ctx = new OfflineAudioContext(2, Math.ceil(sr * (T + 0.5)), sr);
+  const master = ctx.createGain(); master.gain.value = 0.9;
+  master.gain.setValueAtTime(0.9, Math.max(0, T - 1.8)); master.gain.linearRampToValueAtTime(0.0001, T);
+  const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+  if (kind === 'off') return ctx.startRendering();
+  const M = MELODY[kind] || MELODY.pop, beat = 60 / M.bpm, nb = noiseBuf(ctx);
+  const notes = M.notes.split(',').map(s => { const [n, d] = s.trim().split(' '); return [n, Number(d)]; });
+  const loopBeats = notes.reduce((a, n) => a + n[1], 0), chords = M.chords.split(' '), barBeats = loopBeats / chords.length;
+  const shift = n => n.replace(/\d/, d => String(Number(d) + M.oct));
+  for (let start = 0.15; start < T; start += loopBeats * beat) {
+    let b = 0;
+    notes.forEach(([n, d]) => { const t = start + b * beat; if (t < T) INST[M.inst](ctx, master, t, freq(shift(n)), d * beat); b += d; });
+    chords.forEach((ch, i) => {
+      const t0 = start + i * barBeats * beat, root = CHORD_ROOT[ch] || CHORD_ROOT.C, tones = CHORD_TONES[ch] || CHORD_TONES.C;
+      for (let k = 0; k < barBeats; k++) {
+        const t = t0 + k * beat; if (t >= T) break;
+        if (kind === 'ramadan') {
+          if (k % 4 === 0) INST.bass(ctx, master, t, freq(root[0]), beat * 1.8, 0.24);
+          if (k % 4 === 0 || k % 4 === 2) INST.kick(ctx, master, t, 0.35);
+          INST.tek(ctx, master, t + beat / 2, nb, 0.1); if (k % 2 === 1) INST.tek(ctx, master, t, nb, 0.07);
+        } else {
+          INST.bass(ctx, master, t, freq(root[k % 2]), beat * 0.9, 0.22);
+          if (k % 2 === 1) tones.forEach(n => INST.pluck(ctx, master, t, freq(n), beat * 0.5, 0.05));
+          if (kind === 'xmas') { INST.shaker(ctx, master, t, nb, k % 2 ? 0.07 : 0.04); INST.shaker(ctx, master, t + beat / 2, nb, 0.03); }
+          else { if (k % 2 === 0) INST.kick(ctx, master, t, 0.45); else INST.tek(ctx, master, t, nb, 0.14); INST.shaker(ctx, master, t + beat / 2, nb, 0.03); }
+        }
+      }
+    });
+  }
+  return ctx.startRendering();
+}
+
+/* --- scenes --- */
+function vidPlan(set, items) {
+  const { heroes } = flyerPlan(items);
+  const rest = sortedItems(items).filter(it => !heroes.includes(it)).sort((a, b) => discPct(b.price, b.offer) - discPct(a.price, a.offer));
+  const pick = heroes.concat(rest).slice(0, 12);
+  pick.sort((a, b) => (heroes.includes(b) - heroes.includes(a)) || ((OSEC_MAP[a.sec] || { i: 9 }).i - (OSEC_MAP[b.sec] || { i: 9 }).i));
+  const sc = [{ kind: 'intro', d: 3.8 }].concat(pick.map(it => ({ kind: 'item', it, d: 2.9 }))).concat([{ kind: 'outro', d: 4.2 }]);
+  let t = 0; sc.forEach(s => { s.t = t; t += s.d; });
+  return { scenes: sc, T: t };
+}
+function snowLayer(c, t, flakes, maxY, color = 'rgba(255,255,255,.75)') {
+  c.fillStyle = color;
+  flakes.forEach(f => { const y = (f.y + f.v * t) % (maxY + 20) - 10, x = f.x + Math.sin(t * f.w + f.p) * 14; c.beginPath(); c.arc(x, y, f.r, 0, Math.PI * 2); c.fill(); });
+}
+function swingDecor(c, theme, t, side) {
+  const G = FR.GOLD, list = theme === 'xmas' ? [[50, 150, 26, '#fff'], [105, 90, 20, G], [160, 200, 30, '#1f6b3a']] : theme === 'ramadan' || theme === 'eid' ? [[55, 120, 1.4], [120, 70, 1.1], [180, 170, 1.6]] : [];
+  const sides = side === 'left' ? [0] : [0, 1];
+  sides.forEach(sd => list.forEach((d, i) => {
+    const X = sd ? VW - d[0] : d[0], len = d[1], a = Math.sin(t * 1.8 + i * 1.3 + sd) * 0.07;
+    c.save(); c.translate(X, 0); c.rotate(a);
+    c.strokeStyle = G; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, len); c.stroke();
+    if (theme === 'xmas') {
+      const r = d[2]; c.fillStyle = G; c.fillRect(-8, len - 3, 16, 10);
+      c.fillStyle = d[3]; c.beginPath(); c.arc(0, len + 7 + r, r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.arc(-r * 0.35, len + 7 + r * 0.6, r * 0.22, 0, Math.PI * 2); c.fill();
+    } else {
+      const k = d[2]; c.translate(0, len); c.scale(k, k);
+      c.fillStyle = G; c.beginPath(); c.moveTo(-10, 0); c.lineTo(10, 0); c.lineTo(7, 7); c.lineTo(-7, 7); c.fill();
+      c.fillStyle = '#7d0e0f'; c.beginPath(); c.moveTo(-9, 7); c.lineTo(9, 7); c.lineTo(13, 25); c.lineTo(9, 45); c.lineTo(-9, 45); c.lineTo(-13, 25); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,217,138,' + (0.75 + 0.25 * Math.sin(t * 6 + i)) + ')'; c.beginPath(); c.moveTo(-6, 13); c.lineTo(6, 13); c.lineTo(8, 25); c.lineTo(6, 40); c.lineTo(-6, 40); c.lineTo(-8, 25); c.closePath(); c.fill();
+      c.fillStyle = G; c.fillRect(-9, 45, 18, 6);
+    }
+    c.restore();
+  }));
+}
+function pill(c, text, cx, cy, size, weight, bg, fg, padX = 26, h) {
+  const w = tw(c, text, size, weight) + padX * 2; h = h || size * 1.9;
+  c.fillStyle = bg; rr(c, cx - w / 2, cy - h / 2, w, h, h / 2); c.fill(); txt(c, text, cx, cy + 1, size, weight, fg, 'center');
+}
+function withScale(c, cx, cy, s, fn) { if (s <= 0.001) return; c.save(); c.translate(cx, cy); c.scale(s, s); c.translate(-cx, -cy); fn(); c.restore(); }
+function withAlpha(c, a, fn) { if (a <= 0.001) return; c.save(); c.globalAlpha *= a; fn(); c.restore(); }
+
+function drawScene(c, V, s, lt) {
+  const { set, theme, logo, mark, imgs, flakes, accent } = V;
+  if (s.kind === 'intro' || s.kind === 'outro') {
+    c.fillStyle = FR.RED; c.fillRect(0, 0, VW, VH);
+    const g = c.createRadialGradient(VW / 2, VH * 0.42, 50, VW / 2, VH * 0.42, VH * 0.7); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); c.fillStyle = g; c.fillRect(0, 0, VW, VH);
+    if (theme === 'xmas' || theme === 'none') snowLayer(c, lt + s.t, flakes, VH);
+    swingDecor(c, theme, lt + s.t);
+    if (s.kind === 'intro') {
+      withScale(c, VW / 2, 330, easeBack(seg(lt, 0.1, 0.6)), () => { if (logo) logoTile(c, logo, VW / 2 - 85, 240, 170, 182); });
+      withAlpha(c, ease(seg(lt, 0.5, 0.9)), () => pill(c, setLabel(set), VW / 2, 500, 30, 800, FR.GOLD, FR.RED, 30));
+      withAlpha(c, ease(seg(lt, 0.75, 1.2)), () => txt(c, 'عروض المايا', VW / 2, 630 + 40 * (1 - ease(seg(lt, 0.75, 1.2))), 118, 900, '#fff', 'center', 660));
+      withAlpha(c, ease(seg(lt, 1.15, 1.6)), () => txt(c, setSub(set), VW / 2, 745, 34, 500, '#fbe3d6', 'center', 640));
+      withScale(c, VW / 2, 835, easeBack(seg(lt, 1.5, 1.95)), () => pill(c, `من ${iqDate(set.from)} لغاية ${iqDate(set.to)}`, VW / 2, 835, 32, 800, '#fff', FR.RED, 30));
+      withAlpha(c, ease(seg(lt, 2.1, 2.6)), () => { txt(c, 'أقوى الأسعار بانتظاركم', VW / 2, 1010, 40, 800, accent, 'center'); c.fillStyle = accent; c.fillRect(VW / 2 - 60, 1050, 120, 4); });
+    } else {
+      withScale(c, VW / 2, 360, easeBack(seg(lt, 0.1, 0.6)), () => { if (logo) logoTile(c, logo, VW / 2 - 85, 270, 170, 182); });
+      withAlpha(c, ease(seg(lt, 0.4, 0.9)), () => txt(c, 'المايا هايبر ماركت', VW / 2, 560, 74, 900, '#fff', 'center', 660));
+      withAlpha(c, ease(seg(lt, 0.6, 1.0)), () => txt(c, 'AL-MAYA Hyper Market', VW / 2, 630, 30, 700, '#fbe3d6', 'center'));
+      withScale(c, VW / 2, 730, easeBack(seg(lt, 0.9, 1.4)), () => pill(c, `العروض سارية لغاية ${iqDate(set.to)}`, VW / 2, 730, 34, 800, '#fff', FR.RED, 32));
+      withAlpha(c, ease(seg(lt, 1.3, 1.8)), () => txt(c, 'الأسعار سارية حتى نفاد الكمية', VW / 2, 815, 28, 500, '#fbe3d6', 'center'));
+      withAlpha(c, ease(seg(lt, 1.7, 2.2)), () => txt(c, setSub(set), VW / 2, 960, 40, 800, accent, 'center', 640));
+    }
+    return;
+  }
+  // product scene
+  const it = s.it, S0 = OSEC_MAP[it.sec] || { name: '', tint: '#f7f2ee' }, im = imgs[it.barcode];
+  c.fillStyle = FR.BG; c.fillRect(0, 0, VW, VH);
+  c.fillStyle = FR.RED; c.fillRect(0, 0, VW, 250); c.fillStyle = FR.GOLD; c.fillRect(0, 250, VW, 6);
+  if (theme === 'xmas' || theme === 'none') snowLayer(c, lt + s.t, V.flakes.slice(0, 30), 250);
+  swingDecor(c, theme, lt + s.t, 'left');
+  if (logo) logoTile(c, logo, VW - 40 - 92, 62, 92, 98);
+  txt(c, S0.name, VW - 40 - 92 - 22, 108, 62, 900, '#fff', 'right', 360);
+  txt(c, setLabel(set), VW - 40 - 92 - 22, 168, 26, 500, '#fbe3d6', 'right', 360);
+  // card + photo (Ken Burns)
+  const cx = 60, cy = 296, cw = 600, ch = 560, ap = ease(seg(lt, 0, 0.45));
+  withAlpha(c, ap, () => {
+    c.save(); c.translate(0, 40 * (1 - ap));
+    c.save(); c.shadowColor = 'rgba(60,20,10,.14)'; c.shadowBlur = 30; c.shadowOffsetY = 10; c.fillStyle = '#fff'; rr(c, cx, cy, cw, ch, 32); c.fill(); c.restore();
+    c.save(); rr(c, cx + 18, cy + 18, cw - 36, ch - 36, 24); c.clip(); c.fillStyle = S0.tint; c.fillRect(cx, cy, cw, ch);
+    if (im) { c.fillStyle = '#fff'; c.fillRect(cx, cy, cw, ch); const z = 0.94 + 0.06 * (lt / s.d), w = (cw - 36) * z, h = (ch - 36) * z; drawContain(c, im, cx + 18 + (cw - 36 - w) / 2, cy + 18 + (ch - 36 - h) / 2, w, h, false); }
+    else noPhoto(c, mark, cx + 18, cy + 18, cw - 36, ch - 36);
+    c.restore(); c.restore();
+  });
+  const p = discPct(it.price, it.offer);
+  if (p > 0) withScale(c, cx + 64, cy + 64, easeBack(seg(lt, 0.35, 0.7)), () => { c.save(); c.translate(cx + 64, cy + 64); c.rotate(-0.25 * (1 - seg(lt, 0.35, 0.7))); c.translate(-cx - 64, -cy - 64); discBadge(c, it, cx + 64, cy + 64, 64); c.restore(); });
+  withAlpha(c, ease(seg(lt, 0.25, 0.6)), () => txt(c, it.name, VW / 2, 935 + 30 * (1 - ease(seg(lt, 0.25, 0.6))), 58, 900, FR.INK, 'center', 640));
+  withAlpha(c, ease(seg(lt, 0.45, 0.8)), () => {
+    const old = num(it.price), lab = 'بدلاً من ', unit = ` د.ع / ${it.unit}`;
+    const wl = tw(c, lab, 30, 500), wo = tw(c, old, 32, 700), wu = tw(c, unit, 26, 500), x0 = VW / 2 + (wl + wo + wu) / 2;
+    txt(c, lab, x0, 1005, 30, 500, FR.GRAY, 'right'); txt(c, old, x0 - wl, 1005, 32, 700, FR.GRAY, 'right'); txt(c, unit, x0 - wl - wo, 1007, 26, 500, FR.GRAY, 'right');
+    c.strokeStyle = FR.RED; c.lineWidth = 3; c.beginPath(); c.moveTo(x0 - wl - wo - 4, 1007); c.lineTo(x0 - wl + 4, 1003); c.stroke();
+  });
+  withScale(c, VW / 2, 1100, easeBack(seg(lt, 0.65, 1.05)), () => {
+    const pr = num(it.offer), pw = tw(c, pr, 92, 900), cwid = tw(c, 'د.ع', 32, 800), W = pw + cwid + 74, H = 124;
+    c.fillStyle = FR.RED; rr(c, VW / 2 - W / 2, 1100 - H / 2, W, H, 24); c.fill();
+    txt(c, pr, VW / 2 + W / 2 - 30, 1103, 92, 900, '#fff', 'right'); txt(c, 'د.ع', VW / 2 - W / 2 + 26, 1112, 32, 800, '#fff', 'left');
+  });
+  const save = it.price - it.offer;
+  if (save > 0) withAlpha(c, ease(seg(lt, 1.1, 1.45)), () => pill(c, `وفّر ${num(save)} د.ع`, VW / 2, 1206, 32, 800, FR.GOLD, '#5e0a0b', 28, 60));
+}
+function drawVideoFrame(c, V, t, bufA, bufB) {
+  const sc = V.scenes;
+  let i = sc.findIndex(s => t < s.t + s.d); if (i < 0) i = sc.length - 1;
+  const s = sc[i], lt = t - s.t, TR = 0.45;
+  if (i > 0 && lt < TR) {
+    const prev = sc[i - 1], p = ease(lt / TR), a = bufA.getContext('2d'), b = bufB.getContext('2d');
+    drawScene(a, V, prev, prev.d); drawScene(b, V, s, lt);
+    const style = V.styles[i % V.styles.length];
+    c.save();
+    if (style === 'slide') { c.drawImage(bufA, VW * p, 0); c.drawImage(bufB, -VW * (1 - p), 0); }
+    else if (style === 'zoom') { c.drawImage(bufA, 0, 0); c.globalAlpha = p; withScale(c, VW / 2, VH / 2, 0.85 + 0.15 * p, () => c.drawImage(bufB, 0, 0)); }
+    else { c.drawImage(bufA, 0, 0); c.beginPath(); c.arc(VW / 2, VH / 2, p * Math.hypot(VW, VH) / 2 + 1, 0, Math.PI * 2); c.clip(); c.drawImage(bufB, 0, 0); }
+    c.restore();
+  } else drawScene(c, V, s, lt);
+}
+async function prepVideo(set, items) {
+  await loadFlyerFonts();
+  const theme = offerTheme(set), logo = await loadImg('logo.png'), mark = await loadImg('mark.png');
+  const { scenes, T } = vidPlan(set, items);
+  const imgs = await itemImages(scenes.filter(s => s.it).map(s => s.it));
+  const R = Math.random, styleSets = [['slide'], ['zoom'], ['circle'], ['slide', 'zoom'], ['circle', 'slide'], ['zoom', 'circle', 'slide']];
+  const flakes = Array.from({ length: 70 }, () => ({ x: R() * VW, y: R() * VH, v: 40 + R() * 70, r: 2 + R() * 4, w: 0.6 + R(), p: R() * 6 }));
+  return { set, theme, logo, mark, imgs, scenes, T, flakes, styles: styleSets[Math.floor(R() * styleSets.length)], accent: R() < 0.5 ? FR.GOLD : '#ffffff' };
+}
+function pickMime() {
+  // H.264 في MP4 أولاً لأنه يشتغل على واتساب والآيفون
+  const list = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.4D401F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+  return list.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+async function recordVideo(V, music, cv, onProgress) {
+  const buf = await renderMusic(music, V.T);
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  await ac.resume();
+  const dest = ac.createMediaStreamDestination(), src = ac.createBufferSource(); src.buffer = buf; src.connect(dest);
+  const c = cv.getContext('2d'), bufA = document.createElement('canvas'), bufB = document.createElement('canvas');
+  bufA.width = bufB.width = VW; bufA.height = bufB.height = VH;
+  drawVideoFrame(c, V, 0, bufA, bufB);
+  const vs = cv.captureStream(30), mime = pickMime();
+  const stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 3500000, audioBitsPerSecond: 128000 });
+  const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const done = new Promise(r => { rec.onstop = r; });
+  rec.start(500);
+  const t0 = ac.currentTime + 0.15; src.start(t0);
+  await new Promise(res => {
+    const tick = () => {
+      const t = ac.currentTime - t0;
+      if (t >= V.T) { drawVideoFrame(c, V, V.T - 0.001, bufA, bufB); return res(); }
+      drawVideoFrame(c, V, Math.max(0, t), bufA, bufB); onProgress && onProgress(clamp01(t / V.T));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await new Promise(r => setTimeout(r, 250));
+  rec.stop(); await done; ac.close().catch(() => {});
+  const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
+  return new Blob(chunks, { type });
+}
+
+function videoSheet(set, items, afterPublish) {
+  const ok = !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && (window.AudioContext || window.webkitAudioContext));
+  const auto = { xmas: 'xmas', ramadan: 'ramadan', eid: 'ramadan' }[offerTheme(set)] || 'pop';
+  const s = sheet(`${sheetHead('فيديو العروض')}
+    ${afterPublish ? '<p class="mute" style="margin:-6px 0 8px">تم النشر. اصنع فيديو للعروض لتشاركه على الواتساب والسوشال ميديا.</p>' : ''}
+    ${ok ? `<p class="mute" style="margin:0 0 10px;font-size:13px">فيديو عمودي (ستوري وريلز) بموسيقى، يعرض أهم ${Math.min(12, items.length)} صنف مع أسعارها. كل مرة يطلع بتصميم مختلف. خلّي الشاشة مفتوحة أثناء التجهيز (حوالي ${Math.round(vidPlan(set, items).T)} ثانية).</p>
+    <label class="f"><span>الموسيقى</span><select class="in" id="vMus"><option value="xmas" ${auto === 'xmas' ? 'selected' : ''}>كريسماس (Jingle Bells)</option><option value="ramadan" ${auto === 'ramadan' ? 'selected' : ''}>رمضان والعيد</option><option value="pop" ${auto === 'pop' ? 'selected' : ''}>حماسية</option><option value="off">بدون موسيقى</option></select></label>
+    <div class="vstage" id="vStage"></div>
+    <div class="vprog hide" id="vProg"><i></i></div>
+    <div class="actions" id="vAct"><button class="btn full" id="vGo">${ic('video')} اصنع الفيديو</button></div>`
+    : '<div class="empty">المتصفح على هذا الجهاز لا يدعم صنع الفيديو. جرّب من Chrome على أندرويد أو Safari حديث على الآيفون.</div>'}`, () => { s.closed = true; });
+  if (!ok) return;
+  const stage = s.el.querySelector('#vStage'), prog = s.el.querySelector('#vProg'), act = s.el.querySelector('#vAct');
+  let url = null;
+  const run = async () => {
+    act.innerHTML = '<p class="mute" style="margin:0;text-align:center;width:100%">جاري تجهيز الفيديو... لا تسكّر الشاشة</p>';
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    let V;
+    try { V = await prepVideo(set, items); } catch (e) { act.innerHTML = `<p class="err">${esc(errMsg(e))}</p>`; return; }
+    const cv = document.createElement('canvas'); cv.width = VW; cv.height = VH; cv.className = 'vcanvas';
+    stage.innerHTML = ''; stage.appendChild(cv); prog.classList.remove('hide');
+    let blob;
+    try { blob = await recordVideo(V, s.el.querySelector('#vMus').value, cv, x => { prog.firstChild.style.width = Math.round(x * 100) + '%'; }); }
+    catch (e) { act.innerHTML = `<p class="err">تعذّر صنع الفيديو: ${esc(e.message || String(e))}</p><button class="btn full" id="vGo">إعادة المحاولة</button>`; act.querySelector('#vGo').onclick = run; return; }
+    if (s.closed) return;
+    prog.classList.add('hide');
+    url = URL.createObjectURL(blob);
+    const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', name = `AL-MAYA-offers-video-${set.from}.${ext}`;
+    stage.innerHTML = `<video class="vcanvas" src="${url}" controls playsinline></video>`;
+    act.innerHTML = `<button class="btn" id="vShare">${ic('share')} مشاركة (واتساب)</button><button class="btn line" id="vSave">${ic('download')} تنزيل</button><button class="btn ghost" id="vAgain">${ic('video')} تصميم آخر</button>`;
+    act.querySelector('#vSave').onclick = () => saveBlob(blob, name);
+    act.querySelector('#vShare').onclick = async () => { if (!(await shareBlobs([new File([blob], name, { type: blob.type })], 'عروض المايا'))) saveBlob(blob, name); };
+    act.querySelector('#vAgain').onclick = run;
+  };
+  s.el.querySelector('#vGo').onclick = run;
 }
 /* ---------------- view: all orders ---------------- */
 VIEWS.orders = async (v, soft) => {

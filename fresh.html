@@ -48,7 +48,8 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 @media(min-width:620px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .pc{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(31,23,21,.04)}
 .pc .ph{position:relative;aspect-ratio:1/1;background:#f4efed;display:grid;place-items:center;overflow:hidden}
-.pc .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pc .ph img{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain}
+.pc .ph:has(img){background:#fff}
 .pc .phi{color:#cbbdb8}.pc .phi svg.i{width:44px;height:44px;stroke-width:1.6}
 .ribbon{position:absolute;top:8px;right:8px;background:var(--red);color:#fff;font-size:12px;font-weight:800;padding:2px 10px;border-radius:99px;z-index:1}
 .soldout{position:absolute;inset:auto 8px 8px;background:rgba(31,23,21,.78);color:#fff;font-size:13px;font-weight:700;text-align:center;padding:4px;border-radius:10px;z-index:1}
@@ -132,9 +133,10 @@ a.powered{text-decoration:none}
 .obanner.hot{border-color:#f0c5c4;box-shadow:0 0 0 3px var(--red-s)}.obanner.hot .dotst{background:var(--red);box-shadow:0 0 0 4px var(--red-s);animation:pulse 1.2s infinite}
 .mdot{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}
 @keyframes pulse{50%{box-shadow:0 0 0 8px rgba(166,19,20,.08)}}
-.credit{display:flex;flex-direction:column;align-items:center;gap:4px}
+.credit{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding-inline:16px}
 .credit a{color:inherit;text-decoration:none}.credit .pw{display:inline-flex;align-items:center;gap:6px;font-size:13px}.credit .pw img{width:20px;height:20px}
-.credit .url{color:#1d4ed8;text-decoration:underline;font-size:13px}
+.credit .url{color:#1d4ed8;text-decoration:underline;font-size:12px}
+.credit .pw{color:#1d4ed8;border:1px solid #bcd0f7;background:#f3f7ff;border-radius:99px;padding:3px 10px 3px 4px;font-size:12px}.credit .pw b{color:#1d4ed8}
 .back.full{align-items:stretch}.back.full .sheet{max-height:100dvh;height:100dvh;border-radius:0;max-width:760px}
 .back.viewer{background:#0f0b0a;align-items:stretch}.back.viewer .sheet{background:#0f0b0a;color:#fff;max-width:none;max-height:100dvh;height:100dvh;border-radius:0;padding:0;display:flex;flex-direction:column;overflow:hidden}
 .vhead{display:flex;align-items:center;gap:8px;padding:calc(10px + var(--top)) 12px 10px}.vhead h3{flex:1;font-size:18px;font-weight:800}.vcount{font-size:14px;opacity:.8}
@@ -176,16 +178,16 @@ a.powered{text-decoration:none}
 </head>
 <body>
 <header class="top"><img class="mark" src="mark.png" alt=""><div class="who"><b dir="ltr">AL-MAYA</b><small>طلبات الفريش</small></div>
-  <a class="powered stack" dir="ltr" href="https://albaro-accounting-26c06.web.app" target="_blank" rel="noopener"><img src="albaro.png" alt="ALBARO"><span><small>Powered by</small><b>ALBARO</b></span></a>
+  
   <button class="hbtn" id="offersBtn" aria-label="العروض"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.5"/></svg><span>العروض</span></button>
   <button class="cartbtn" id="cartBtn" aria-label="السلة"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg><i id="cartCnt" class="zero">0</i></button></header>
 <div class="wrap">
   <div id="season"></div>
-  <section class="intro" id="intro"><div class="txt"><h1>اطلب الفريش من الماية</h1><p>لحوم، كرزات، ديلي وخضار — نجهّزها لك ونوصلها لبابك</p></div>
+  <section class="intro" id="intro"><div class="txt"><h1>اطلب الفريش من المايا</h1><p>لحوم، كرزات، ديلي وخضار — نجهّزها لك ونوصلها لبابك</p></div>
     <span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h18l-1.8 9.2a2 2 0 0 1-2 1.6H6.8a2 2 0 0 1-2-1.6z"/><path d="M8 9.5 11 4M16 9.5 13 4M9 13.5v3M15 13.5v3M12 13.5v3"/></svg></span></section>
-  <div class="qbtns"><button class="qb offer" id="offersBtn2"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.5"/></svg><span><b>عروض الماية</b><small>صفحات العروض</small></span></button>
+  <div class="qbtns"><button class="qb offer" id="offersBtn2"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.5"/></svg><span><b>عروض المايا</b><small>صفحات العروض</small></span></button>
     <button class="qb" id="spacesBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18M7 8v.5M7 12v.5M7 16v.5M16 13v.5M16 17v.5"/></svg><span><b>فرص الاستثمار</b><small>مساحات للإيجار</small></span></button></div>
-  <button class="installbar hide" id="installBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></svg><span><b>ثبّت تطبيق الماية</b><small>اطلب أسرع من أيقونة على شاشتك</small></span></button>
+  <button class="installbar hide" id="installBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></svg><span><b>ثبّت تطبيق المايا</b><small>اطلب أسرع من أيقونة على شاشتك</small></span></button>
   <div id="orderBanner"></div>
   <div id="notice"></div>
   <div class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input class="in" id="q" type="search" placeholder="ابحث عن صنف: لحم، جبن، طماطة..." autocomplete="off"></div>
