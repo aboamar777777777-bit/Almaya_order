@@ -265,12 +265,70 @@ main.chatmode{padding-bottom:0}
 .prod{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px 12px}
 .prod .pinfo{flex:1}.prod.out .pinfo{opacity:.5}
 .store-card b{font-size:16px}
+.thumb{width:52px;height:52px;border-radius:12px;background:var(--bg);overflow:hidden;flex:none;display:grid;place-items:center;color:var(--faint)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb.none svg.i{width:20px;height:20px}
+.thumb.big{width:100%;height:100%;border-radius:0}
+.pimg-row{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.pimg{width:110px;height:110px;border-radius:18px;border:2px dashed #dccfcb;background:#fcfaf9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--red);font-weight:700;font-size:13px;cursor:pointer;overflow:hidden;padding:0;flex:none}
+.pimg img{width:100%;height:100%;object-fit:cover}
+.pimg-txt{flex:1;display:flex;flex-direction:column;gap:2px;font-size:13px}.pimg-txt b{font-size:15px}
 @media(max-width:600px){table.t{font-size:13px}}
+/* update 4 */
+a.powered{text-decoration:none;color:inherit}
+.credit-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0}
+.albaro-url{font-size:12px;font-weight:700;color:var(--red);text-decoration:underline;text-underline-offset:3px;padding:4px 6px}
+.top{gap:8px}
+.powered.stack{padding:3px 9px 3px 3px;gap:5px}
+.powered.stack span{display:flex;flex-direction:column;line-height:1.05;font-size:9px}
+.powered.stack b{font-size:12px;letter-spacing:.3px}
+.hoff{width:50px;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;border-radius:12px;border:0;background:var(--red-s);color:var(--red);font-weight:800;font-size:10px;cursor:pointer;flex:none;font-family:inherit}
+.hoff svg.i{width:18px;height:18px}
+@media(max-width:350px){.top .powered.stack span{display:none}.top .powered.stack{padding:3px}}
+.sbanner{position:relative;display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 14px 12px;margin-bottom:12px;overflow:hidden;box-shadow:var(--sh)}
+.sbanner::before{content:"";position:absolute;inset:0 0 auto 0;height:8px;background:var(--garland)}
+.sbanner .sart{width:54px;height:54px;flex:none;display:block}.sbanner .sart svg{width:100%;height:100%}
+.sbanner b{display:block;font-size:16px}.sbanner small{display:block;color:var(--mute);font-size:13px}
+.seg4 button{font-size:12px;height:auto;min-height:40px;padding:4px 2px;line-height:1.3}
+.chatbtn{position:relative}
+.ubadge{position:absolute;top:-4px;inset-inline-end:-4px;width:12px;height:12px;border-radius:50%;background:var(--red);border:2px solid #fff}
+.fmsgs{display:flex;flex-direction:column;gap:6px;min-height:160px;max-height:46dvh;overflow:auto;background:var(--bg);border-radius:14px;padding:10px}
+.fmsgs .msg{cursor:default}
+.composer .in{flex:1}
+.stars-s{color:#e0a100;letter-spacing:1px;font-size:14px}.stars-s i{color:#ddd5d2;font-style:normal}
+.chip.pick{border:1px solid var(--line);background:#fff;padding:8px 14px;cursor:pointer;font-family:inherit;color:var(--ink)}
+.chip.pick.on{background:var(--red);border-color:var(--red);color:#fff}
+.fsec{display:flex;align-items:center;gap:6px;font-weight:800;font-size:15px;margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--line2)}
+.fsec svg.i{width:18px;height:18px;color:var(--red)}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.sgrid .btn{width:100%}
+.flgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+.flit{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.flthumb{aspect-ratio:3/4;background:var(--bg);display:grid;place-items:center;overflow:hidden}
+.flthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.flbar{display:flex;align-items:center;gap:2px;padding:4px}.flbar b{flex:1;text-align:center}
+.flbar .icon-btn{width:36px;height:36px}.flbar .icon-btn:disabled{opacity:.35}
+.flview{display:flex;flex-direction:column;gap:10px}
+.flyimg{border-radius:14px;overflow:hidden;background:var(--bg);min-height:200px;display:grid;place-items:center}
+.flyimg img{width:100%;display:block}
+.spcard{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:12px;box-shadow:var(--sh)}
+.spimg{aspect-ratio:4/3;background:var(--bg);display:grid;place-items:center;color:var(--faint);overflow:hidden}
+.spimg img{width:100%;height:100%;object-fit:cover;display:block}.spimg.none svg.i{width:40px;height:40px}
+.spinfo{padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.spimg-pick{width:100%;aspect-ratio:4/3;border:2px dashed #dccfcb;border-radius:18px;background:#fcfaf9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--red);font-weight:700;cursor:pointer;overflow:hidden;padding:0;margin-bottom:14px;font-family:inherit}
+.spimg-pick img,.spimg-pick span[data-media] img{width:100%;height:100%;object-fit:cover;display:block}
+.spimg-pick span[data-media]{width:100%;height:100%;display:grid;place-items:center}
+.card.lead.is-new{border-color:#f0c5c4}
+.date-hint{font-size:13px;margin:-6px 0 12px;color:var(--warn)}
+.date-hint:empty{display:none}
+.spin.sm{width:16px;height:16px;border-width:2px;margin:0;display:inline-block;vertical-align:middle}
+.linkbar .lbi{display:grid;place-items:center}
 </style>
 </head>
 <body>
 <div id="app"><div class="splash"><div><img src="logo.png" alt="AL-MAYA Hyper Market"><div class="spin"></div></div></div></div>
 <script src="config.js"></script>
+<script src="seasons.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

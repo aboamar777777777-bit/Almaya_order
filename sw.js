@@ -1,6 +1,6 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف
-const CACHE = 'almaya-v4';
-const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json',
+const CACHE = 'almaya-v5';
+const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
   'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 
 self.addEventListener('install', e => {
@@ -9,7 +9,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('almaya-fresh-img')).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
