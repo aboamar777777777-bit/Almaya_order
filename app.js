@@ -2034,7 +2034,7 @@ function drawOfferSet(v, soft) {
     <div class="list" id="oItems">${shown.map(it => {
       const bad = it.offer >= it.price, loss = it.cost && it.offer <= it.cost, margin = it.cost ? it.offer - it.cost : null;
       return `<button class="oitem ${bad || loss ? 'bad' : ''}" data-it="${esc(it.id)}">${it.imgV ? `<span class="thumb" data-oimg="${esc(it.barcode)}" data-v="${esc(it.imgV)}"></span>` : `<span class="thumb none">${ic('camera')}</span>`}
-        <span class="main"><span class="t">${it.hero ? `<span class="hero-star" aria-label="على الغلاف">${ic('star')}</span>` : ''}${esc(it.name)}</span>
+        <span class="main"><span class="t">${it.hero ? `<span class="hero-star" aria-label="من أهم العروض">${ic('star')}</span>` : ''}${esc(it.name)}</span>
         <span class="s"><span class="ltr">${esc(it.barcode)}</span> · ${esc((OSEC_MAP[it.sec] || {}).name || '')} · ${esc(it.unit)}</span>
         <span class="s"><s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%${margin != null ? ` · ربح ${num(margin)}` : ''}</span>
         ${bad ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض ليس أقل من السعر العادي</span>' : loss ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض أقل من سعر الشراء أو يساويه</span>' : ''}</span></button>`;
@@ -2079,7 +2079,7 @@ function offerItemForm(it, v, keep) {
     <div id="oiCalc" class="oicalc"></div>
     <button type="button" class="oimg-pick" id="oiImg">${it.imgV ? `<span data-oimg="${esc(it.barcode)}" data-v="${esc(it.imgV)}"><span class="spin"></span></span>` : `${ic('camera')}<span>صورة الصنف</span>`}</button>
     <input type="file" id="oiFile" class="hide" accept="image/*">
-    <label class="check" style="margin-top:0"><input type="checkbox" name="hr" ${it.hero ? 'checked' : ''}>${ic('star')} إظهاره على الغلاف (4 أصناف كحد أقصى)</label>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="hr" ${it.hero ? 'checked' : ''}>${ic('star')} من أهم العروض (يظهر أولاً بالفيديو، 4 كحد أقصى)</label>
     <div class="err" id="oiErr"></div>
     <div class="actions" style="margin-top:4px">${edit ? `<button class="btn" data-go="save">${ic('check')} حفظ</button><button type="button" class="btn line" id="oiDel" style="color:var(--red)">${ic('trash')} حذف</button>`
       : `<button class="btn" data-go="next">${ic('plus')} حفظ والتالي</button><button class="btn line" data-go="save">حفظ وإغلاق</button>`}</div></form>`, () => stopScan());
@@ -2153,7 +2153,7 @@ function offerItemForm(it, v, keep) {
     if (!(pr > 0)) return err.textContent = 'يرجى إدخال سعر المبيع';
     if (!(of > 0)) return err.textContent = 'يرجى إدخال سعر العرض';
     const heroes = S.offerData.items.filter(x => x.hero && x.barcode !== bc).length;
-    if (f.hr.checked && heroes >= 4) return err.textContent = 'يوجد 4 أصناف على الغلاف. ألغِ واحداً منها أولاً.';
+    if (f.hr.checked && heroes >= 4) return err.textContent = 'يوجد 4 أصناف مميّزة. ألغِ واحداً منها أولاً.';
     const btns = f.querySelectorAll('button.btn'); btns.forEach(b => b.disabled = true);
     try {
       const b = writeBatch(db);
@@ -2364,10 +2364,12 @@ async function renderFlyer(set, items, k = 2) {
   const imgs = await itemImages(items);
   const { pages, heroes } = flyerPlan(items);
   const out = [];
-  // cover
+  // cover: صفحة افتتاحية بدون أصناف — مشهد المناسبة (بابا نويل والعربة والغزلان، الشجرة والهدايا)
   {
     const [cv, c] = newPage(k);
-    c.fillStyle = FR.RED; c.fillRect(0, 0, FR.W, 404); c.fillStyle = FR.GOLD; c.fillRect(0, 404, FR.W, 4);
+    const bg = c.createLinearGradient(0, 0, 0, FR.H); bg.addColorStop(0, '#b0161a'); bg.addColorStop(1, '#7d0e0f');
+    c.fillStyle = bg; c.fillRect(0, 0, FR.W, FR.H);
+    if (theme === 'xmas' || theme === 'none') snowfall(c, FR.W, FR.H - 64, 0, 23, 1, [120, 170, 674, 360]);
     decor(c, theme, 404);
     let y = 40;
     if (logo) { logoTile(c, logo, FR.W / 2 - 40, y, 80, 86); y += 86; } else y += 20;
@@ -2377,20 +2379,7 @@ async function renderFlyer(set, items, k = 2) {
     txt(c, setSub(set), FR.W / 2, y + 162, 22, 500, '#fbe3d6', 'center', 640);
     const dt = `من ${iqDate(set.from)} لغاية ${iqDate(set.to)}`, dw = tw(c, dt, 19, 800) + 48;
     c.fillStyle = '#fff'; rr(c, FR.W / 2 - dw / 2, y + 186, dw, 42, 21); c.fill(); txt(c, dt, FR.W / 2, y + 208, 19, 800, FR.RED, 'center');
-    const cw = (FR.W - 96 - 16) / 2, ch = 241, gy = logo ? 380 : 340;
-    heroes.forEach((it, i) => priceCard(c, it, imgs[it.barcode], FR.W - 48 - cw - (i % 2) * (cw + 16), gy + Math.floor(i / 2) * (ch + 16), cw, ch, 1.25, mark));
-    const iy = gy + Math.ceil(heroes.length / 2) * (ch + 16) + 22;
-    txt(c, 'داخل العدد', FR.W - 48, iy + 10, 18, 800, FR.RED, 'right');
-    const tW = tw(c, 'داخل العدد', 18, 800); c.fillStyle = '#e2d6cd'; c.fillRect(48, iy + 10, FR.W - 96 - tW - 12, 1);
-    const secs = []; let pn = 2;
-    pages.forEach(pg => { if (pg.part === 1) secs.push([OSEC_MAP[pg.sec].name, pn]); pn++; });
-    const colW = (FR.W - 96 - 24) / 4;
-    secs.forEach(([n, p], i) => {
-      const x = FR.W - 48 - colW - (i % 4) * (colW + 8), yy = iy + 30 + Math.floor(i / 4) * 46;
-      c.fillStyle = '#fff'; rr(c, x, yy, colW, 38, 10); c.fill(); c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, yy + 0.5, colW - 1, 37, 10); c.stroke();
-      txt(c, 'ص ' + p, x + 12, yy + 20, 13, 700, FR.RED, 'left');
-      txt(c, n, x + colW - 12, yy + 19, 16, 800, FR.INK, 'right', colW - 60);
-    });
+    coverScene(c, theme, FR.W, y + 250, 840, FR.H - 64, null, await scenePhotos());
     footerBar(c, set, 64, 0, albaro);
     out.push(cv);
   }
@@ -2551,6 +2540,185 @@ async function publishFlyer(set, items) {
   } catch (x) { t.close(); toast(errMsg(x), 'bad'); }
 }
 
+/* ---------------- cover art (رسومات الغلاف حسب المناسبة) ---------------- */
+// عربة بابا نويل مع الغزلان (ظل بلون واحد) — المقدّمة لليسار
+function drawSleigh(c, x, y, s, col, deer = 3) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = col; c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round';
+  // العربة
+  c.lineWidth = 4; c.beginPath(); c.moveTo(122, 44); c.lineTo(2, 44); c.quadraticCurveTo(-16, 44, -14, 28); c.stroke();
+  c.lineWidth = 3; c.beginPath(); c.moveTo(22, 44); c.lineTo(22, 33); c.moveTo(96, 44); c.lineTo(96, 33); c.stroke();
+  c.beginPath(); c.moveTo(6, 33); c.lineTo(116, 33); c.quadraticCurveTo(126, 18, 122, -2); c.quadraticCurveTo(104, 10, 84, 8); c.lineTo(34, 8); c.quadraticCurveTo(12, 8, 6, 33); c.fill();
+  // كيس الهدايا وبابا نويل
+  c.beginPath(); c.arc(110, -6, 15, 0, Math.PI * 2); c.fill(); c.fillRect(106, -24, 8, 8);
+  c.beginPath(); c.ellipse(84, -2, 15, 17, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.arc(84, -26, 9, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.moveTo(75, -31); c.lineTo(93, -31); c.lineTo(104, -47); c.closePath(); c.fill();
+  c.beginPath(); c.arc(105, -48, 4, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 4; c.beginPath(); c.moveTo(74, -6); c.lineTo(52, -10); c.stroke();
+  // اللجام
+  c.lineWidth = 1.6; c.beginPath(); c.moveTo(52, -10); c.quadraticCurveTo(10, 4, -46, 8); c.stroke();
+  // الغزلان
+  for (let i = 0; i < deer; i++) {
+    const cx = -62 - i * 74, cy = 10 - i * 6, ph = i % 2 ? 1 : 0;
+    c.beginPath(); c.ellipse(cx, cy, 23, 9, -0.05, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(cx - 14, cy - 4); c.lineTo(cx - 24, cy - 18); c.lineTo(cx - 17, cy - 21); c.lineTo(cx - 8, cy - 7); c.closePath(); c.fill();
+    c.beginPath(); c.ellipse(cx - 28, cy - 21, 9, 5, -0.35, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 2.2;
+    c.beginPath(); c.moveTo(cx - 22, cy - 25); c.lineTo(cx - 18, cy - 38); c.moveTo(cx - 19, cy - 33); c.lineTo(cx - 26, cy - 36); c.moveTo(cx - 18, cy - 38); c.lineTo(cx - 12, cy - 41); c.stroke();
+    c.lineWidth = 3.2;
+    c.beginPath();
+    c.moveTo(cx - 14, cy + 5); c.lineTo(cx - 28 - ph * 4, cy + 14); c.lineTo(cx - 36, cy + 10);
+    c.moveTo(cx - 8, cy + 6); c.lineTo(cx - 20, cy + 17); c.lineTo(cx - 24, cy + 24);
+    c.moveTo(cx + 14, cy + 4); c.lineTo(cx + 28, cy + 14 + ph * 3); c.lineTo(cx + 38, cy + 12);
+    c.moveTo(cx + 18, cy + 4); c.lineTo(cx + 30, cy + 8); c.lineTo(cx + 40, cy + 4);
+    c.stroke();
+    c.beginPath(); c.moveTo(cx + 21, cy - 4); c.lineTo(cx + 29, cy - 9); c.lineTo(cx + 24, cy + 1); c.fill();
+    if (i) { c.lineWidth = 1.4; c.beginPath(); c.moveTo(cx + 22, cy); c.lineTo(cx + 52, cy + 4); c.stroke(); }
+  }
+  c.restore();
+}
+function drawTree(c, x, base, h) {
+  const w = h * 0.62;
+  c.fillStyle = '#6b3b1f'; c.fillRect(x - h * 0.05, base - h * 0.1, h * 0.1, h * 0.1);
+  [[0.0, 1.0, '#17573a'], [0.28, 0.78, '#1f6b3a'], [0.52, 0.56, '#24804a']].forEach(([o, k, col], i) => {
+    const top = base - h * 0.1 - h * (0.42 + o), bw = w * k;
+    c.fillStyle = col; c.beginPath(); c.moveTo(x, top); c.lineTo(x + bw / 2, base - h * 0.1 - h * o * 0.98); c.quadraticCurveTo(x, base - h * 0.06 - h * o * 0.98, x - bw / 2, base - h * 0.1 - h * o * 0.98); c.closePath(); c.fill();
+  });
+  const tip = base - h * 0.1 - h * 0.94;
+  c.strokeStyle = '#f3d36b'; c.lineWidth = Math.max(1.5, h * 0.012);
+  [[0.25, 0.2], [0.5, 0.42], [0.72, 0.62]].forEach(([a, b]) => { c.beginPath(); c.moveTo(x - w * a * 0.7, base - h * (0.1 + a * 0.5)); c.quadraticCurveTo(x, base - h * (0.1 + a * 0.38), x + w * a * 0.62, base - h * (0.1 + b * 0.72)); c.stroke(); });
+  const balls = [[-0.22, 0.2, '#e3242b'], [0.18, 0.26, '#f3d36b'], [-0.05, 0.42, '#fff'], [0.2, 0.5, '#e3242b'], [-0.16, 0.58, '#f3d36b'], [0.06, 0.7, '#e3242b'], [-0.27, 0.12, '#fff'], [0.28, 0.1, '#e3242b']];
+  balls.forEach(([dx, dy, col]) => { c.fillStyle = col; c.beginPath(); c.arc(x + dx * w, base - h * (0.12 + dy * 0.85), h * 0.028, 0, Math.PI * 2); c.fill(); });
+  starShape(c, x, tip, h * 0.07, '#f3d36b');
+}
+function starShape(c, x, y, r, col) {
+  c.fillStyle = col; c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); }
+  c.closePath(); c.fill();
+}
+function drawGift(c, x, y, w, h, col, rib) {
+  c.fillStyle = col; rr(c, x, y, w, h, 4); c.fill();
+  c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(x, y, w, h * 0.16);
+  c.fillStyle = rib; c.fillRect(x + w / 2 - w * 0.07, y, w * 0.14, h); c.fillRect(x, y + h * 0.28, w, h * 0.12);
+  c.beginPath(); c.ellipse(x + w / 2 - w * 0.16, y - h * 0.08, w * 0.16, h * 0.1, -0.5, 0, Math.PI * 2); c.ellipse(x + w / 2 + w * 0.16, y - h * 0.08, w * 0.16, h * 0.1, 0.5, 0, Math.PI * 2); c.fill();
+}
+function snowGround(c, W, y0, H) {
+  c.fillStyle = '#e9eef5'; c.beginPath(); c.moveTo(0, y0 + 30); c.quadraticCurveTo(W * 0.25, y0 - 30, W * 0.55, y0 + 10); c.quadraticCurveTo(W * 0.8, y0 + 40, W, y0 - 10); c.lineTo(W, H); c.lineTo(0, H); c.closePath(); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, y0 + 55); c.quadraticCurveTo(W * 0.3, y0 + 10, W * 0.6, y0 + 45); c.quadraticCurveTo(W * 0.82, y0 + 70, W, y0 + 30); c.lineTo(W, H); c.lineTo(0, H); c.closePath(); c.fill();
+}
+function drawMosque(c, x, base, w, col) {
+  const h = w * 0.55;
+  c.fillStyle = col;
+  c.fillRect(x - w * 0.36, base - h * 0.42, w * 0.72, h * 0.42);
+  c.beginPath(); c.arc(x, base - h * 0.42, w * 0.2, Math.PI, 0); c.fill();
+  c.fillRect(x - w * 0.006, base - h * 0.42 - w * 0.2 - w * 0.07, w * 0.012, w * 0.07);
+  c.beginPath(); c.arc(x, base - h * 0.42 - w * 0.29, w * 0.018, 0, Math.PI * 2); c.fill();
+  [-1, 1].forEach(sd => {
+    const mx = x + sd * w * 0.44;
+    c.fillRect(mx - w * 0.03, base - h * 1.05, w * 0.06, h * 1.05);
+    c.beginPath(); c.arc(mx, base - h * 1.05, w * 0.03, Math.PI, 0); c.fill();
+    c.beginPath(); c.moveTo(mx - w * 0.03, base - h * 1.05); c.lineTo(mx, base - h * 1.22); c.lineTo(mx + w * 0.03, base - h * 1.05); c.fill();
+    c.fillRect(mx - w * 0.045, base - h * 0.78, w * 0.09, h * 0.03);
+    c.beginPath(); c.arc(x + sd * w * 0.24, base - h * 0.42, w * 0.08, Math.PI, 0); c.fill();
+  });
+  c.fillStyle = 'rgba(255,217,138,.55)';
+  for (let i = -2; i <= 2; i++) { const ax = x + i * w * 0.12; c.beginPath(); c.moveTo(ax - w * 0.03, base - h * 0.04); c.lineTo(ax - w * 0.03, base - h * 0.2); c.arc(ax, base - h * 0.2, w * 0.03, Math.PI, 0); c.lineTo(ax + w * 0.03, base - h * 0.04); c.fill(); }
+}
+function drawCrescent(c, x, y, r, col, bg) {
+  c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  c.fillStyle = bg; c.beginPath(); c.arc(x + r * 0.42, y - r * 0.22, r * 0.86, 0, Math.PI * 2); c.fill();
+}
+function moonGlow(c, x, y, r) {
+  const g = c.createRadialGradient(x, y, r * 0.8, x, y, r * 1.6); g.addColorStop(0, 'rgba(255,240,200,.35)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 1.6, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#fbeacb'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(214,190,150,.35)'; [[-0.35, -0.2, 0.16], [0.25, 0.3, 0.12], [0.3, -0.35, 0.08], [-0.15, 0.4, 0.07]].forEach(([a, b, k]) => { c.beginPath(); c.arc(x + a * r, y + b * r, r * k, 0, Math.PI * 2); c.fill(); });
+}
+function confetti(c, W, y0, y1, n, seed = 7) {
+  let s = seed; const R = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const cols = ['#e8b923', '#fff', '#f6c7c3', '#ffd98a'];
+  for (let i = 0; i < n; i++) { c.fillStyle = cols[i % cols.length]; c.save(); c.translate(R() * W, y0 + R() * (y1 - y0)); c.rotate(R() * 3); c.fillRect(-4, -1.5, 8, 3); c.restore(); }
+}
+// المشهد الكامل لمنطقة الصورة في الغلاف (x,y,w,h)، و photo صورة المايا إن وُجدت
+function coverScene(c, theme, W, top, groundY, H, photo, photos) {
+  if (photo) {
+    const px = 70, pw = W - 140, ph = Math.min(groundY - top + 40, pw * 0.62), py = top;
+    c.save(); c.shadowColor = 'rgba(0,0,0,.3)'; c.shadowBlur = 24; c.shadowOffsetY = 8; c.fillStyle = '#fff'; rr(c, px - 9, py - 9, pw + 18, ph + 18, 24); c.fill(); c.restore();
+    c.save(); rr(c, px, py, pw, ph, 16); c.clip(); drawContain(c, photo, px, py, pw, ph, true); c.restore();
+  } else if (theme === 'xmas') {
+    const mx = W / 2, my = top + (groundY - top) * 0.46, r = Math.min(150, (groundY - top) * 0.42);
+    moonGlow(c, mx, my, r);
+    drawSleigh(c, mx + r * 0.32, my - r * 0.12, r / 150 * 1.05, '#7d0e0f');
+  } else if (theme === 'ramadan' || theme === 'eid') {
+    const my = top + (groundY - top) * 0.4;
+    const g = c.createRadialGradient(W / 2, my, 20, W / 2, my, 220); g.addColorStop(0, 'rgba(255,230,160,.35)'); g.addColorStop(1, 'rgba(255,230,160,0)'); c.fillStyle = g; c.fillRect(0, top - 40, W, groundY - top + 80);
+    drawCrescent(c, W / 2 + 10, my, 95, '#f3d36b', FR.RED);
+    [[W / 2 - 170, my - 60, 10], [W / 2 + 190, my + 20, 8], [W / 2 - 120, my + 90, 6], [W / 2 + 140, my - 90, 7]].forEach(([x, y, r]) => starShape(c, x, y, r, '#f3d36b'));
+  } else {
+    confetti(c, W, top, groundY, 70);
+    starShape(c, W / 2, top + (groundY - top) * 0.45, 70, '#e8b923');
+  }
+  // الأرض
+  if (theme === 'xmas') {
+    snowGround(c, W, groundY, H);
+    const ph = photos || {}, base = H - 22;
+    if (ph.tree) drawPhotoOnGround(c, ph.tree, W - 40, base, Math.min(420, base - groundY + 260), 'right');
+    else drawTree(c, W - 160, base, 330);
+    if (ph.gifts) drawPhotoOnGround(c, ph.gifts, 40, base, Math.min(190, base - groundY + 40), 'left');
+    else if (!ph.tree) { drawGift(c, 60, base - 92, 100, 86, '#e3242b', '#f3d36b'); drawGift(c, 172, base - 64, 78, 60, '#1f6b3a', '#fff'); drawGift(c, 92, base - 148, 62, 54, '#f3d36b', '#e3242b'); }
+  } else if (theme === 'ramadan' || theme === 'eid') {
+    c.fillStyle = '#7d0e0f'; c.beginPath(); c.moveTo(0, groundY + 40); c.quadraticCurveTo(W / 2, groundY - 10, W, groundY + 40); c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    drawMosque(c, W / 2, groundY + 40, 420, '#5e0a0b');
+  } else {
+    c.fillStyle = 'rgba(0,0,0,.12)'; c.beginPath(); c.moveTo(0, groundY + 40); c.quadraticCurveTo(W / 2, groundY - 10, W, groundY + 40); c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    drawGift(c, W / 2 - 150, groundY - 30, 120, 100, '#fff', FR.GOLD); drawGift(c, W / 2 - 20, groundY - 70, 150, 140, FR.GOLD, '#fff'); drawGift(c, W / 2 + 140, groundY - 10, 90, 80, '#fff', FR.RED);
+  }
+}
+
+// تلج نازل: طبقات (بعيد صغير، متوسط ناعم، قريب كبير ضبابي، وبلورات) — t للحركة بالفيديو
+function snowfall(c, W, H, t = 0, seed = 11, k = 1, avoid) {
+  let s = seed;
+  const hide = (x, y) => avoid && x > avoid[0] && x < avoid[2] && y > avoid[1] && y < avoid[3]; const R = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const fall = (y0, v) => ((y0 + v * t) % (H + 40)) - 20;
+  c.save();
+  for (let i = 0; i < 140 * k; i++) { const x = R() * W, y = fall(R() * H, 30 + R() * 30), r = 1 + R() * 1.6; if (hide(x, y)) continue; c.globalAlpha = 0.55 + R() * 0.35; c.fillStyle = '#fff'; c.beginPath(); c.arc(x + Math.sin(t + i) * 6, y, r, 0, Math.PI * 2); c.fill(); }
+  for (let i = 0; i < 55 * k; i++) {
+    const x = R() * W + Math.sin(t * 0.8 + i) * 10, y = fall(R() * H, 55 + R() * 40), r = 3 + R() * 2.5; if (hide(x, y)) continue;
+    const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.6, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalAlpha = 1; c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = 0.18; c.strokeStyle = '#fff'; c.lineWidth = r * 0.9; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 1.5, y - r * 3.2); c.lineTo(x, y - r * 0.8); c.stroke();
+  }
+  for (let i = 0; i < 16 * k; i++) {
+    const x = R() * W, y = fall(R() * H, 90 + R() * 50), r = 8 + R() * 7;
+    const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalAlpha = 1; c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  }
+  c.strokeStyle = '#fff'; c.lineCap = 'round';
+  for (let i = 0; i < 12 * k; i++) {
+    const x = R() * W, y = fall(R() * H, 45 + R() * 30), r = 7 + R() * 8, a0 = R() + t * 0.5; if (hide(x, y)) continue;
+    c.globalAlpha = 0.75; c.lineWidth = 1.6;
+    for (let j = 0; j < 6; j++) {
+      const a = a0 + j * Math.PI / 3, ex = x + Math.cos(a) * r, ey = y + Math.sin(a) * r, mx = x + Math.cos(a) * r * 0.55, my = y + Math.sin(a) * r * 0.55;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(ex, ey);
+      c.moveTo(mx, my); c.lineTo(mx + Math.cos(a + 0.7) * r * 0.3, my + Math.sin(a + 0.7) * r * 0.3);
+      c.moveTo(mx, my); c.lineTo(mx + Math.cos(a - 0.7) * r * 0.3, my + Math.sin(a - 0.7) * r * 0.3); c.stroke();
+    }
+  }
+  c.restore();
+}
+// صور حقيقية للشجرة والهدايا (ملفات ثابتة داخل البرنامج) — إذا ما كانت موجودة نرجع للرسم
+let SCENE_PHOTOS = null;
+async function scenePhotos() {
+  if (!SCENE_PHOTOS) SCENE_PHOTOS = Promise.all([loadImg('xmas-tree.webp'), loadImg('xmas-gifts.webp')]).then(([tree, gifts]) => ({ tree, gifts }));
+  return SCENE_PHOTOS;
+}
+function drawPhotoOnGround(c, im, x, base, h, align) {
+  const w = im.width * h / im.height, dx = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+  c.save(); const g = c.createRadialGradient(dx + w / 2, base - 6, 2, dx + w / 2, base - 6, w * 0.4); g.addColorStop(0, 'rgba(60,30,30,.22)'); g.addColorStop(1, 'rgba(60,30,30,0)'); c.fillStyle = g; c.beginPath(); c.ellipse(dx + w / 2, base - 6, w * 0.4, h * 0.03, 0, 0, Math.PI * 2); c.fill(); c.restore();
+  c.drawImage(im, dx, base - h, w, h);
+}
+
 /* ---------------- offers video (فيديو العروض) ---------------- */
 // موسيقى مولّدة داخل البرنامج (لحن Jingle Bells تراثي وملكية عامة، والباقي ألحان أصلية)
 const VW = 720, VH = 1280;
@@ -2642,6 +2810,38 @@ async function renderMusic(kind, T) {
 }
 
 /* --- scenes --- */
+// عربة بابا نويل بيضاء بظل غامق مع ذيل لمعة ذهبي
+function flySleigh(c, x, y, s, t) {
+  c.fillStyle = 'rgba(243,211,107,.9)';
+  for (let i = 0; i < 14; i++) { const tx = x + 140 * s + i * 16 * s, ty = y + 20 * s + Math.sin(t * 9 + i) * 6 * s, r = (3.2 - i * 0.2) * s * 1.6; if (r > 0) { c.globalAlpha = 1 - i / 14; c.beginPath(); c.arc(tx, ty, r, 0, Math.PI * 2); c.fill(); } }
+  c.globalAlpha = 1;
+  c.save(); c.shadowColor = 'rgba(94,10,11,.95)'; c.shadowOffsetX = 2.5 * s * 2; c.shadowOffsetY = 2.5 * s * 2; c.shadowBlur = 0;
+  drawSleigh(c, x, y, s, '#ffffff'); c.restore();
+}
+function vidScene(c, theme, lt, d, which, photos) {
+  const groundY = 1035;
+  if (theme === 'xmas') {
+    moonGlow(c, 360, 865, 135);
+    const p = lt / d, x = VW + 260 - (VW + 760) * p, y = 860 + Math.sin(lt * 3) * 14 - 40 * Math.sin(p * Math.PI);
+    flySleigh(c, x, y, 1.05, lt);
+    snowGround(c, VW, groundY, VH);
+    const ph = photos || {}, base = VH - 40;
+    if (ph.tree) drawPhotoOnGround(c, ph.tree, VW - 20, base, 380, 'right');
+    else drawTree(c, VW - 130, base, 330);
+    if (ph.gifts) drawPhotoOnGround(c, ph.gifts, 20, base, 170, 'left');
+    else if (!ph.tree) { drawGift(c, 40, base - 86, 96, 80, '#e3242b', '#f3d36b'); drawGift(c, 148, base - 60, 74, 56, '#1f6b3a', '#fff'); drawGift(c, 70, base - 136, 58, 50, '#f3d36b', '#e3242b'); }
+  } else if (theme === 'ramadan' || theme === 'eid') {
+    const g = c.createRadialGradient(VW / 2, 830, 20, VW / 2, 830, 240); g.addColorStop(0, 'rgba(255,230,160,.35)'); g.addColorStop(1, 'rgba(255,230,160,0)'); c.fillStyle = g; c.fillRect(0, 600, VW, 500);
+    drawCrescent(c, VW / 2 + 10, 830, 100 + Math.sin(lt * 2) * 3, '#f3d36b', FR.RED);
+    [[VW / 2 - 190, 760, 11], [VW / 2 + 200, 850, 9], [VW / 2 - 130, 930, 7], [VW / 2 + 150, 730, 8]].forEach(([x, y, r], i) => { c.globalAlpha = 0.6 + 0.4 * Math.sin(lt * 4 + i); starShape(c, x, y, r, '#f3d36b'); c.globalAlpha = 1; });
+    c.fillStyle = '#7d0e0f'; c.beginPath(); c.moveTo(0, groundY + 60); c.quadraticCurveTo(VW / 2, groundY, VW, groundY + 60); c.lineTo(VW, VH); c.lineTo(0, VH); c.fill();
+    drawMosque(c, VW / 2, groundY + 150, 440, '#5e0a0b');
+  } else {
+    c.fillStyle = 'rgba(0,0,0,.12)'; c.beginPath(); c.moveTo(0, groundY + 60); c.quadraticCurveTo(VW / 2, groundY, VW, groundY + 60); c.lineTo(VW, VH); c.lineTo(0, VH); c.fill();
+    const b = Math.abs(Math.sin(lt * 3)) * 10;
+    drawGift(c, VW / 2 - 170, groundY - 10 - b, 120, 100, '#fff', FR.GOLD); drawGift(c, VW / 2 - 40, groundY - 60, 150, 140, FR.GOLD, '#fff'); drawGift(c, VW / 2 + 120, groundY + 10 - b, 90, 80, '#fff', FR.RED);
+  }
+}
 function vidPlan(set, items) {
   const { heroes } = flyerPlan(items);
   const rest = sortedItems(items).filter(it => !heroes.includes(it)).sort((a, b) => discPct(b.price, b.offer) - discPct(a.price, a.offer));
@@ -2688,22 +2888,23 @@ function drawScene(c, V, s, lt) {
   if (s.kind === 'intro' || s.kind === 'outro') {
     c.fillStyle = FR.RED; c.fillRect(0, 0, VW, VH);
     const g = c.createRadialGradient(VW / 2, VH * 0.42, 50, VW / 2, VH * 0.42, VH * 0.7); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); c.fillStyle = g; c.fillRect(0, 0, VW, VH);
-    if (theme === 'xmas' || theme === 'none') snowLayer(c, lt + s.t, flakes, VH);
     swingDecor(c, theme, lt + s.t);
+    // مشهد المناسبة: القمر وعربة بابا نويل الطايرة، والأرض بالتلج والشجرة والهدايا (أو الهلال والجامع برمضان والعيد)
+    vidScene(c, theme, lt, s.d, s.kind === 'intro' ? 0 : 1, V.photos);
+    if (theme === 'xmas' || theme === 'none') snowfall(c, VW, VH, lt + s.t, 31, 0.9);
     if (s.kind === 'intro') {
-      withScale(c, VW / 2, 330, easeBack(seg(lt, 0.1, 0.6)), () => { if (logo) logoTile(c, logo, VW / 2 - 85, 240, 170, 182); });
-      withAlpha(c, ease(seg(lt, 0.5, 0.9)), () => pill(c, setLabel(set), VW / 2, 500, 30, 800, FR.GOLD, FR.RED, 30));
-      withAlpha(c, ease(seg(lt, 0.75, 1.2)), () => txt(c, 'عروض المايا', VW / 2, 630 + 40 * (1 - ease(seg(lt, 0.75, 1.2))), 118, 900, '#fff', 'center', 660));
-      withAlpha(c, ease(seg(lt, 1.15, 1.6)), () => txt(c, setSub(set), VW / 2, 745, 34, 500, '#fbe3d6', 'center', 640));
-      withScale(c, VW / 2, 835, easeBack(seg(lt, 1.5, 1.95)), () => pill(c, `من ${iqDate(set.from)} لغاية ${iqDate(set.to)}`, VW / 2, 835, 32, 800, '#fff', FR.RED, 30));
-      withAlpha(c, ease(seg(lt, 2.1, 2.6)), () => { txt(c, 'أقوى الأسعار بانتظاركم', VW / 2, 1010, 40, 800, accent, 'center'); c.fillStyle = accent; c.fillRect(VW / 2 - 60, 1050, 120, 4); });
+      withScale(c, VW / 2, 225, easeBack(seg(lt, 0.1, 0.6)), () => { if (logo) logoTile(c, logo, VW / 2 - 75, 145, 150, 160); });
+      withAlpha(c, ease(seg(lt, 0.5, 0.9)), () => pill(c, setLabel(set), VW / 2, 370, 28, 800, FR.GOLD, FR.RED, 28));
+      withAlpha(c, ease(seg(lt, 0.75, 1.2)), () => txt(c, 'عروض المايا', VW / 2, 480 + 40 * (1 - ease(seg(lt, 0.75, 1.2))), 112, 900, '#fff', 'center', 660));
+      withAlpha(c, ease(seg(lt, 1.15, 1.6)), () => txt(c, setSub(set), VW / 2, 585, 32, 500, '#fbe3d6', 'center', 640));
+      withScale(c, VW / 2, 665, easeBack(seg(lt, 1.5, 1.95)), () => pill(c, `من ${iqDate(set.from)} لغاية ${iqDate(set.to)}`, VW / 2, 665, 30, 800, '#fff', FR.RED, 28));
     } else {
-      withScale(c, VW / 2, 360, easeBack(seg(lt, 0.1, 0.6)), () => { if (logo) logoTile(c, logo, VW / 2 - 85, 270, 170, 182); });
-      withAlpha(c, ease(seg(lt, 0.4, 0.9)), () => txt(c, 'المايا هايبر ماركت', VW / 2, 560, 74, 900, '#fff', 'center', 660));
-      withAlpha(c, ease(seg(lt, 0.6, 1.0)), () => txt(c, 'AL-MAYA Hyper Market', VW / 2, 630, 30, 700, '#fbe3d6', 'center'));
-      withScale(c, VW / 2, 730, easeBack(seg(lt, 0.9, 1.4)), () => pill(c, `العروض سارية لغاية ${iqDate(set.to)}`, VW / 2, 730, 34, 800, '#fff', FR.RED, 32));
-      withAlpha(c, ease(seg(lt, 1.3, 1.8)), () => txt(c, 'الأسعار سارية حتى نفاد الكمية', VW / 2, 815, 28, 500, '#fbe3d6', 'center'));
-      withAlpha(c, ease(seg(lt, 1.7, 2.2)), () => txt(c, setSub(set), VW / 2, 960, 40, 800, accent, 'center', 640));
+      withScale(c, VW / 2, 225, easeBack(seg(lt, 0.1, 0.6)), () => { if (logo) logoTile(c, logo, VW / 2 - 75, 145, 150, 160); });
+      withAlpha(c, ease(seg(lt, 0.4, 0.9)), () => txt(c, 'المايا هايبر ماركت', VW / 2, 390, 70, 900, '#fff', 'center', 660));
+      withAlpha(c, ease(seg(lt, 0.6, 1.0)), () => txt(c, 'AL-MAYA Hyper Market', VW / 2, 455, 28, 700, '#fbe3d6', 'center'));
+      withScale(c, VW / 2, 545, easeBack(seg(lt, 0.9, 1.4)), () => pill(c, `العروض سارية لغاية ${iqDate(set.to)}`, VW / 2, 545, 32, 800, '#fff', FR.RED, 30));
+      withAlpha(c, ease(seg(lt, 1.3, 1.8)), () => txt(c, 'الأسعار سارية حتى نفاد الكمية', VW / 2, 625, 27, 500, '#fbe3d6', 'center'));
+      withAlpha(c, ease(seg(lt, 1.7, 2.2)), () => txt(c, setSub(set), VW / 2, 700, 36, 800, accent, 'center', 640));
     }
     withAlpha(c, ease(seg(lt, 0.3, 0.8)), () => poweredPill(c, V.albaro, 36, VH - 56, 1.7));
     return;
@@ -2712,8 +2913,9 @@ function drawScene(c, V, s, lt) {
   const it = s.it, S0 = OSEC_MAP[it.sec] || { name: '', tint: '#f7f2ee' }, im = imgs[it.barcode];
   c.fillStyle = FR.BG; c.fillRect(0, 0, VW, VH);
   c.fillStyle = FR.RED; c.fillRect(0, 0, VW, 250); c.fillStyle = FR.GOLD; c.fillRect(0, 250, VW, 6);
-  if (theme === 'xmas' || theme === 'none') snowLayer(c, lt + s.t, V.flakes.slice(0, 30), 250);
+  if (theme === 'xmas' || theme === 'none') { c.save(); c.beginPath(); c.rect(0, 0, VW, 250); c.clip(); snowfall(c, VW, 250, lt + s.t, 41, 0.25); c.restore(); }
   swingDecor(c, theme, lt + s.t, 'left');
+  if (theme === 'xmas') flySleigh(c, VW + 120 - (VW + 520) * (lt / s.d), 212 + Math.sin(lt * 4) * 6, 0.42, lt);
   if (logo) logoTile(c, logo, VW - 40 - 92, 62, 92, 98);
   txt(c, S0.name, VW - 40 - 92 - 22, 108, 62, 900, '#fff', 'right', 360);
   txt(c, setLabel(set), VW - 40 - 92 - 22, 168, 26, 500, '#fbe3d6', 'right', 360);
@@ -2766,7 +2968,8 @@ async function prepVideo(set, items) {
   const imgs = await itemImages(scenes.filter(s => s.it).map(s => s.it));
   const R = Math.random, styleSets = [['slide'], ['zoom'], ['circle'], ['slide', 'zoom'], ['circle', 'slide'], ['zoom', 'circle', 'slide']];
   const flakes = Array.from({ length: 70 }, () => ({ x: R() * VW, y: R() * VH, v: 40 + R() * 70, r: 2 + R() * 4, w: 0.6 + R(), p: R() * 6 }));
-  return { set, theme, logo, mark, albaro, imgs, scenes, T, flakes, styles: styleSets[Math.floor(R() * styleSets.length)], accent: R() < 0.5 ? FR.GOLD : '#ffffff' };
+  const photos = await scenePhotos();
+  return { set, theme, logo, mark, albaro, photos, imgs, scenes, T, flakes, styles: styleSets[Math.floor(R() * styleSets.length)], accent: R() < 0.5 ? FR.GOLD : '#ffffff' };
 }
 function pickMime() {
   // H.264 في MP4 أولاً لأنه يشتغل على واتساب والآيفون
