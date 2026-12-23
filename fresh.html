@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AL-MAYA Fresh — اطلب الفريش</title>
+<meta name="description" content="اطلب اللحوم والكرزات والديلي والخضار من AL-MAYA Hyper Market">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--red:#a61314;--red-d:#7d0e0f;--red-s:#fbeceb;--ink:#1f1715;--mute:#6e625e;--faint:#8c807c;--line:#ece6e3;--line2:#f0ebe8;--bg:#f7f4f2;--ok:#17663a;--ok-s:#e3f4ea;--sh:0 1px 2px rgba(31,23,21,.04),0 6px 20px rgba(31,23,21,.05);--top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Tajawal",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{margin:0;line-height:1.25}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line2);padding:calc(10px + var(--top)) 14px 10px;display:flex;align-items:center;gap:10px}
+.top img.mark{width:38px;height:38px;object-fit:contain}
+.top .who{flex:1;line-height:1.2}.top .who b{display:block;font-size:17px;font-weight:800;letter-spacing:.3px;text-align:right}.top .who small{color:var(--mute);font-size:13px}
+.powered{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border:1px solid var(--line);border-radius:999px;background:#fff;white-space:nowrap}
+.powered img{width:20px;height:20px;display:block}.powered span{font-size:11px;color:var(--mute)}.powered b{color:var(--ink)}
+@media(max-width:360px){.powered span{display:none}.powered{padding:4px}}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px}
+.intro{background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px;margin:14px 0 12px;box-shadow:var(--sh);display:flex;gap:14px;align-items:center}
+.intro .txt{flex:1}.intro h1{font-size:23px;font-weight:800}.intro p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.intro .ico{width:58px;height:58px;border-radius:18px;background:var(--red-s);color:var(--red);display:grid;place-items:center;flex:none}
+.intro .ico svg.i{width:30px;height:30px}
+.notice{background:#fffbea;border:1px solid #f4e7b5;color:#5c4a00;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-weight:600;font-size:14px}
+.closed{background:var(--red-s);color:var(--red-d);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-weight:700}
+.cats{position:sticky;top:calc(59px + var(--top));z-index:15;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:8px 0 10px;scrollbar-width:none}
+.cats::-webkit-scrollbar{display:none}
+.cats button{flex:none;border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:7px 16px;font-weight:700;font-size:14px;color:var(--mute);cursor:pointer}
+.cats button.on{background:var(--red);border-color:var(--red);color:#fff}
+.sec{margin:8px 0 14px;scroll-margin-top:calc(120px + var(--top))}
+.sec h2{font-size:19px;font-weight:800;margin:6px 2px 10px;display:flex;align-items:center;gap:8px}
+.sec h2 .n{font-size:13px;color:var(--mute);font-weight:600}
+.p{background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:8px;display:flex;gap:12px;align-items:center;box-shadow:0 1px 2px rgba(31,23,21,.04)}
+.p .info{flex:1}.p b.nm{font-size:16px;display:block}.p .ds{font-size:13px;color:var(--mute)}
+.p .pr{margin-top:3px;font-size:15px;font-weight:800;color:var(--red)}.p .pr small{color:var(--mute);font-weight:600;font-size:13px}.p .pr s{color:var(--faint);font-weight:600;font-size:13px;margin-inline-start:6px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--red-s);color:var(--red);vertical-align:2px;margin-inline-start:4px}
+.tag.gray{background:#f0eeed;color:#5a4f4b}
+.p.out{opacity:.55}
+.add{border:0;background:var(--red);color:#fff;font-weight:800;border-radius:12px;height:42px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;flex:none}
+.add:disabled{background:#ddd5d2;color:#6e625e}
+.step{display:flex;align-items:center;gap:4px;flex:none;background:var(--red-s);border-radius:12px;padding:3px}
+.step button{width:36px;height:36px;border:0;border-radius:10px;background:#fff;color:var(--red);font-weight:800;font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.step input{width:52px;height:36px;border:0;background:transparent;text-align:center;font-weight:800;font-size:16px;color:var(--red-d);outline:none}
+.step .u{font-size:12px;color:var(--red-d);font-weight:700;padding-inline-end:6px}
+.empty{text-align:center;color:var(--mute);padding:40px 12px}
+.spin{width:28px;height:28px;border:3px solid var(--red-s);border-top-color:var(--red);border-radius:50%;animation:sp .8s linear infinite;margin:40px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.credit{margin:18px 0 0;text-align:center;font-size:12px;color:var(--mute);padding-bottom:calc(110px + var(--bot))}.credit b{color:var(--ink)}
+.cartbar{position:fixed;left:12px;right:12px;bottom:calc(12px + var(--bot));z-index:30;max-width:736px;margin:0 auto;border:0;border-radius:18px;background:var(--red);color:#fff;display:flex;align-items:center;gap:12px;padding:12px 16px;box-shadow:0 10px 30px rgba(166,19,20,.3);cursor:pointer;text-align:start;animation:up .2s}
+.cartbar .cnt{background:#fff;color:var(--red);font-weight:800;border-radius:10px;min-width:30px;height:30px;display:grid;place-items:center;font-size:15px}
+.cartbar .main{flex:1}.cartbar b{display:block;font-size:16px}.cartbar small{opacity:.9;font-size:13px}.cartbar .sum{font-weight:800;font-size:17px;white-space:nowrap}
+.back{position:fixed;inset:0;background:rgba(20,12,10,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fd .15s}
+.sheet{background:#fff;width:100%;max-width:640px;max-height:94dvh;overflow:auto;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + var(--bot));animation:up .2s}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.sheet-h h3{font-size:20px;font-weight:800}
+.x{width:44px;height:44px;border:0;border-radius:12px;background:var(--bg);display:grid;place-items:center;cursor:pointer}
+.ci{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2)}
+.ci .info{flex:1}.ci b{display:block;font-size:15px}.ci small{color:var(--mute);font-size:13px}.ci .lt{font-weight:800;white-space:nowrap;min-width:70px;text-align:left}
+.ci.bad{opacity:.5}
+.tot{display:flex;justify-content:space-between;align-items:center;padding:12px 0 4px;font-size:17px}.tot b{font-size:22px;color:var(--red)}
+label.f{display:block;margin:0 0 12px}label.f>span{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+.in{width:100%;height:50px;border:1.5px solid #e6dfdb;border-radius:14px;background:#faf8f7;padding:0 14px;font-size:16px;outline:none}
+textarea.in{height:auto;min-height:70px;padding:12px 14px;resize:vertical}
+.in:focus{border-color:var(--red);background:#fff;box-shadow:0 0 0 4px var(--red-s)}
+.pays{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.pays label{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:14px;padding:11px 12px;font-weight:600;cursor:pointer}
+.pays input{width:20px;height:20px;accent-color:var(--red)}
+.pays label:has(input:checked){border-color:var(--red);background:var(--red-s)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:54px;border:0;border-radius:16px;background:var(--red);color:#fff;font-weight:800;font-size:17px;cursor:pointer;box-shadow:0 8px 20px rgba(166,19,20,.22)}
+.btn:disabled{opacity:.55}
+.btn.line{background:#fff;color:var(--ink);border:1.5px solid var(--line);box-shadow:none}
+.err{color:var(--red);font-weight:700;font-size:14px;min-height:22px;margin:4px 0 8px}
+.done{text-align:center;padding:30px 10px}
+.done .ok{width:76px;height:76px;border-radius:50%;background:var(--ok-s);color:var(--ok);display:grid;place-items:center;margin:0 auto 14px}
+.done .ok svg.i{width:40px;height:40px;stroke-width:2.6}
+.done h1{font-size:24px;font-weight:800}.done .code{font-size:30px;font-weight:800;color:var(--red);margin:8px 0}
+.btn:focus-visible,.add:focus-visible,.step button:focus-visible,.cats button:focus-visible,.cartbar:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@keyframes up{from{transform:translateY(24px);opacity:.4}}@keyframes fd{from{opacity:0}}
+</style>
+</head>
+<body>
+<header class="top"><img class="mark" src="mark.png" alt=""><div class="who"><b dir="ltr">AL-MAYA</b><small>طلبات الفريش</small></div>
+  <span class="powered" dir="ltr"><img src="albaro.png" alt="ALBARO"><span>Powered by <b>ALBARO</b></span></span></header>
+<div class="wrap">
+  <section class="intro"><div class="txt"><h1>اطلب الفريش من الماية</h1><p>لحوم، كرزات، ديلي وخضار — نجهّزها لك ونوصلها لبابك</p></div>
+    <span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h18l-1.8 9.2a2 2 0 0 1-2 1.6H6.8a2 2 0 0 1-2-1.6z"/><path d="M8 9.5 11 4M16 9.5 13 4M9 13.5v3M15 13.5v3M12 13.5v3"/></svg></span></section>
+  <div id="notice"></div>
+  <nav class="cats" id="cats" aria-label="الأقسام"></nav>
+  <main id="list"><div class="spin"></div></main>
+  <p class="credit" dir="ltr">© 2026 <b>ALBARO Software</b> / Ali Baroud. All rights reserved.</p>
+</div>
+<div id="cartSlot"></div>
+<script src="config.js"></script>
+<script type="module" src="fresh.js"></script>
+</body>
+</html>

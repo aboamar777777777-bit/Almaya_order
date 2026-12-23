@@ -242,6 +242,29 @@ main.chatmode{padding-bottom:0}
 .composer textarea{flex:1;min-height:48px;max-height:120px;height:48px;padding:11px 14px;border-radius:16px;background:#fff}
 .composer .btn{width:52px;padding:0;flex:none}
 .composer .btn svg{transform:scaleX(-1)}
+
+/* fresh orders & stock */
+.badge{position:absolute;top:4px;inset-inline-start:calc(50% + 8px);min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--red);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;border:2px solid #fff;font-style:normal}
+.linkbar{width:100%;display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px dashed #dccfcb;border-radius:16px;background:#fff;text-align:start;cursor:pointer;margin-bottom:12px;color:var(--ink)}
+.linkbar .main{flex:1;overflow:hidden}.linkbar b{display:block;font-size:14px}.linkbar .ltr{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.linkbar svg.i{color:var(--red)}
+.fcard{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px;box-shadow:var(--sh)}
+.fcard.is-new{border-color:#f0c5c4;box-shadow:0 0 0 3px var(--red-s),var(--sh)}
+.fh{display:flex;align-items:center;gap:8px}.fh b{font-size:17px}.fago{margin-inline-start:auto;font-size:13px}
+.fcust{margin-top:6px;font-size:15px}
+.fitems{list-style:none;margin:10px 0 0;padding:10px 12px;background:var(--bg);border-radius:12px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.fitems li{display:flex;justify-content:space-between;gap:10px}
+.ffoot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:14px}.famt{font-size:18px;color:var(--red)}
+.switch{position:relative;display:inline-block;width:50px;height:30px;flex:none}
+.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;background:#e3dcd9;border-radius:99px;transition:background .15s}
+.switch span::after{content:"";position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+.switch input:checked+span{background:var(--ok)}
+.switch input:checked+span::after{transform:translateX(-20px)}
+.switch input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
+.prod{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.prod .pinfo{flex:1}.prod.out .pinfo{opacity:.5}
+.store-card b{font-size:16px}
 @media(max-width:600px){table.t{font-size:13px}}
 </style>
 </head>
