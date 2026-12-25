@@ -6,7 +6,7 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit,
   onSnapshot, writeBatch, serverTimestamp, increment, Timestamp, deleteField,
-  getAggregateFromServer, getCountFromServer, count as fcount, sum as fsum, getDocsFromCache, runTransaction
+  getAggregateFromServer, getCountFromServer, count as fcount, sum as fsum, getDocsFromCache
 } from './firebase-sdk-13.js';
 import { createCatalog, secsOf, secByKey, worldOf, secKeyFromName, norm, disc, newItemId, WORLDS, priceOf, optGroups, DEFAULT_OPTS, dayNum } from './catalog-core.js';
 
@@ -2627,22 +2627,21 @@ async function loyaltyOnDone(freshId) {
   const L = loyCfg(); if (!L) return;
   try {
     const ref = doc(db, 'freshOrders', freshId);
-    const res = await runTransaction(db, async tx => {
-      const os = await tx.get(ref); if (!os.exists()) return null;
-      const o = os.data(); if (o.ptsDone || o.status !== 'done') return null;
-      const lc = o.lc || await lcodeS(o.phone);
-      const lref = doc(db, 'loyalty', lc), ls = await tx.get(lref), cur = ls.exists() ? ls.data() : null;
-      const bal = cur ? Math.max(0, Number(cur.pts) || 0) : 0, used = Math.min(bal, Number(o.usePts) || 0);
-      const base = adjustedTotal(o) - used * L.val, earned = Math.floor(Math.max(0, base) / Math.max(1, L.per));
-      let bonus = 0, rref = null, rs = null;
-      const W = (S.catalog || {}).wheel, wp = W && W.on && o.wheel ? wheelPrizeS(freshId, W) : 0;
-      if (!cur && o.ref && L.ref && o.ref !== lc) { rref = doc(db, 'loyalty', o.ref); rs = await tx.get(rref); if (rs.exists()) bonus = Number(L.ref) || 0; else rref = null; }
-      tx.set(lref, { pts: bal - used + earned + bonus + wp, earned: ((cur && cur.earned) || 0) + earned + bonus + wp, used: ((cur && cur.used) || 0) + used, orders: ((cur && cur.orders) || 0) + 1, phoneTail: normPhoneS(o.phone).slice(-4), updatedAt: serverTimestamp(), ...(cur ? {} : { createdAt: serverTimestamp(), ...(bonus ? { refBy: o.ref } : {}) }) }, { merge: true });
-      if (rref && bonus) { const r0 = rs.data(); tx.update(rref, { pts: (Number(r0.pts) || 0) + bonus, earned: (Number(r0.earned) || 0) + bonus, refs: (Number(r0.refs) || 0) + 1, updatedAt: serverTimestamp() }); }
-      tx.update(ref, { ptsDone: true, ptsEarned: earned + bonus + wp, ptsUsed: used, updatedAt: serverTimestamp() });
-      return { earned: earned + bonus + wp, used };
-    });
-    if (res && (res.earned || res.used)) toast(`نقاط الزبون: +${num(res.earned)}${res.used ? ` · استعمل ${num(res.used)}` : ''}`, 'good');
+    const os = await getDoc(ref); if (!os.exists()) return;
+    const o = os.data(); if (o.ptsDone || o.status !== 'done') return;
+    const lc = o.lc || await lcodeS(o.phone);
+    const lref = doc(db, 'loyalty', lc), ls = await getDoc(lref), cur = ls.exists() ? ls.data() : null;
+    const bal = cur ? Math.max(0, Number(cur.pts) || 0) : 0, used = Math.min(bal, Number(o.usePts) || 0);
+    const base = adjustedTotal(o) - used * L.val, earned = Math.floor(Math.max(0, base) / Math.max(1, L.per));
+    const W = (S.catalog || {}).wheel, wp = W && W.on && o.wheel ? wheelPrizeS(freshId, W) : 0;
+    let bonus = 0, rref = null;
+    if (!cur && o.ref && L.ref && o.ref !== lc) { rref = doc(db, 'loyalty', o.ref); const rs = await getDoc(rref); if (rs.exists()) bonus = Number(L.ref) || 0; else rref = null; }
+    const add = earned + bonus + wp, b = writeBatch(db);
+    b.set(lref, { pts: increment(add - used), earned: increment(add), used: increment(used), orders: increment(1), phoneTail: normPhoneS(o.phone).slice(-4), updatedAt: serverTimestamp(), ...(cur ? {} : { createdAt: serverTimestamp(), ...(bonus ? { refBy: o.ref } : {}) }) }, { merge: true });
+    if (rref && bonus) b.set(rref, { pts: increment(bonus), earned: increment(bonus), refs: increment(1), updatedAt: serverTimestamp() }, { merge: true });
+    b.update(ref, { ptsDone: true, ptsEarned: add, ptsUsed: used, updatedAt: serverTimestamp() });
+    await b.commit();
+    if (add || used) toast(`نقاط الزبون: +${num(add)}${used ? ` · استعمل ${num(used)}` : ''}`, 'good');
   } catch (e) { console.warn('loyalty', e); }
 }
 // جائزة الدولاب: نفس حساب صفحة الزبون (من رقم الطلب)
