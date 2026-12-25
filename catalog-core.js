@@ -29,12 +29,22 @@ export function pack(it) {
   if (it.imgV) o.iv = it.imgV;
   if (it.barcode) o.bc = String(it.barcode).slice(0, 40);
   if (it.featured) o.f = 1;
+  if (Number(it.created)) o.t = Number(it.created);
+  if (it.options) o.o = String(it.options).slice(0, 160);
+  if (it.kit) o.k = String(it.kit).slice(0, 400);
   return o;
 }
 export function unpack(id, o, pid) {
   return { id, pid: pid || o.pid || '', name: o.n || '', sec: o.c || '', unit: o.u || 'قطعة', price: Number(o.p) || 0, step: Number(o.s) || 1, desc: o.d || '',
-    inStock: !o.x, offer: Number(o.op) > 0, offerPrice: Number(o.op) || 0, imgV: o.iv || null, barcode: o.bc || '', featured: !!o.f };
+    inStock: !o.x, offer: Number(o.op) > 0, offerPrice: Number(o.op) || 0, imgV: o.iv || null, barcode: o.bc || '', featured: !!o.f,
+    created: Number(o.t) || 0, options: o.o || '', kit: o.k || '' };
 }
+// اليوم كرقم (لشارة «جديد»)
+export const dayNum = (t = Date.now()) => Math.floor(t / 864e5);
+export const isNew = (it, days = 14) => !!it.created && dayNum() - it.created <= days;
+// خيارات التقطيع: مجموعات مفصولة بـ ; وكل خيار بـ |
+export const DEFAULT_OPTS = { meat: 'مفروم|قطع|شرائح|كباب|كامل;مع دهن|بلا دهن' };
+export const optGroups = it => String((it && (it.options || DEFAULT_OPTS[it.sec])) || '').split(';').map(g => g.split('|').map(x => x.trim()).filter(Boolean)).filter(g => g.length > 1);
 export const newItemId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 /* ---------- نسخة على الجهاز (IndexedDB) ---------- */
@@ -125,6 +135,8 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
   const count = (pred) => { if (!S.index) return 0; if (!pred) return Object.values(S.index).reduce((a, e) => a + (e.n || 0), 0); return Object.values(S.index).filter(pred).reduce((a, e) => a + (e.n || 0), 0); };
 
   /* ---------- الكتابة (للموظفين) ---------- */
+  // عدد الأصناف المصوّرة والخالصة بكل جزء (للوحة المدير بدون قراءات زيادة)
+  const stats = items => { let i = 0, x = 0; for (const id in items) { if (items[id].iv) i++; if (items[id].x) x++; } return { i, x }; };
   async function ensureDocs() {
     const b = writeBatch(db); let need = false;
     const [i, h] = await Promise.all([getDoc(indexRef()), getDoc(highRef())]);
@@ -151,7 +163,7 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
     };
     for (const it of removes) {
       const cur = S.items.get(it.id); if (!cur) continue;
-      op(cur.pid).del.add(cur.id); counts[cur.pid]--; if (cur.offer || cur.featured) hiDel.add(cur.id);
+      op(cur.pid).del.add(cur.id); counts[cur.pid]--; if (cur.offer || cur.featured || cur.kit) hiDel.add(cur.id);
     }
     const out = [];
     for (const row of rows) {
@@ -162,7 +174,7 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
       if (!pid) { pid = pickPart(row.sec); counts[pid]++; }
       const packed = pack(row);
       op(pid).set[id] = packed; op(pid).del.delete(id);
-      if (packed.op || packed.f) hiSet[id] = { ...packed, pid }; else if (cur && (cur.offer || cur.featured)) hiDel.add(id);
+      if (packed.op || packed.f || packed.k) hiSet[id] = { ...packed, pid }; else if (cur && (cur.offer || cur.featured || cur.kit)) hiDel.add(id);
       out.push({ ...unpack(id, packed, pid) });
     }
     for (const id in hiSet) hiDel.delete(id);
@@ -170,6 +182,13 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
     const pids = Object.keys(ops);
     for (let i = 0; i < Math.max(1, pids.length); i += 8) {
       const chunk = pids.slice(i, i + 8), b = writeBatch(db), idx = {};
+      const after = {};
+      for (const pid of chunk) {
+        const o = ops[pid], prev = S.parts[pid], items = { ...((prev && prev.items) || {}) };
+        for (const id in o.set) items[id] = o.set[id];
+        o.del.forEach(id => { delete items[id]; });
+        after[pid] = items;
+      }
       for (const pid of chunk) {
         const o = ops[pid], exists = !!S.index[pid] && !(meta[pid] && meta[pid].isNew);
         const e = S.index[pid] || meta[pid];
@@ -181,7 +200,7 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
           o.del.forEach(id => { upd['items.' + id] = deleteField(); });
           b.update(partRef(pid), upd);
         }
-        idx['parts.' + pid] = { c: e.c, w: e.w, n: Math.max(0, counts[pid]), v: now };
+        idx['parts.' + pid] = { c: e.c, w: e.w, n: Math.max(0, counts[pid]), v: now, ...stats(after[pid]) };
       }
       if (i + 8 >= pids.length) {
         // آخر دفعة: الأبرز (عروض ومميّز)
@@ -194,11 +213,8 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
       await b.commit();
       // نحدّث النسخة المحلية فوراً بدون قراءة جديدة
       for (const pid of chunk) {
-        const o = ops[pid], e = S.index[pid] || meta[pid], prev = S.parts[pid];
-        const items = { ...((prev && prev.items) || {}) };
-        for (const id in o.set) items[id] = o.set[id];
-        o.del.forEach(id => { delete items[id]; });
-        S.index[pid] = { c: e.c, w: e.w, n: Math.max(0, counts[pid]), v: now };
+        const e = S.index[pid] || meta[pid], items = after[pid];
+        S.index[pid] = { c: e.c, w: e.w, n: Math.max(0, counts[pid]), v: now, ...stats(items) };
         absorb(pid, { c: e.c, w: e.w, items, v: now }); idbPut(pid, S.parts[pid]);
       }
     }
@@ -209,10 +225,14 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
     const cur = S.items.get(id); if (!cur) throw Object.assign(new Error('not-found'), { code: 'not-found' });
     const now = Date.now(), b = writeBatch(db), pu = { v: now }, hu = { v: now };
     const map = { inStock: v => ['x', v ? deleteField() : 1], imgV: v => ['iv', v || deleteField()] };
-    let inHigh = cur.offer || cur.featured;
+    let inHigh = cur.offer || cur.featured || cur.kit;
     for (const k in fields) { const [f, val] = map[k](fields[k]); pu[`items.${id}.${f}`] = val; hu[`items.${id}.${f}`] = val; }
     b.update(partRef(cur.pid), pu);
-    b.update(indexRef(), { [`parts.${cur.pid}.v`]: now, v: now });
+    const p0 = S.parts[cur.pid], it0 = { ...((p0 && p0.items[id]) || {}) };
+    if ('inStock' in fields) { if (fields.inStock) delete it0.x; else it0.x = 1; }
+    if ('imgV' in fields) { if (fields.imgV) it0.iv = fields.imgV; else delete it0.iv; }
+    const st = p0 ? stats({ ...p0.items, [id]: it0 }) : null;
+    b.update(indexRef(), { [`parts.${cur.pid}.v`]: now, ...(st ? { [`parts.${cur.pid}.i`]: st.i, [`parts.${cur.pid}.x`]: st.x } : {}), v: now });
     if (inHigh) b.update(highRef(), hu);
     await b.commit();
     const p = S.parts[cur.pid];
@@ -221,7 +241,7 @@ export function createCatalog({ db, fs, onIndex, onPart, onHigh }) {
       if ('inStock' in fields) { if (fields.inStock) delete it.x; else it.x = 1; }
       if ('imgV' in fields) { if (fields.imgV) it.iv = fields.imgV; else delete it.iv; }
       const items = { ...p.items, [id]: it };
-      S.index[cur.pid] = { ...S.index[cur.pid], v: now };
+      S.index[cur.pid] = { ...S.index[cur.pid], v: now, ...stats(items) };
       absorb(cur.pid, { c: p.c, w: p.w, items, v: now }); idbPut(cur.pid, S.parts[cur.pid]);
     }
   }

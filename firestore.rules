@@ -1,5 +1,5 @@
 rules_version = '2';
-// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 7 (فريش والصالة، الإعلانات، الفيديو، الإشعارات)
+// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 8 (تحديث 12: البدائل، صور الطلب، الهدايا، المناطق، النقاط، سلة العيلة)
 // انسخ هذا الملف كاملاً والصقه في: Firestore Database > Rules ثم اضغط Publish
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -241,35 +241,64 @@ service cloud.firestore {
       return (
           // الزبون يوافق على رسوم التوصيل
           resource.data.status == 'awaiting' && request.resource.data.status == 'preparing'
-          && onlyKeys(['status', 'customerAt']) && request.resource.data.customerAt == request.time
+          && onlyKeys(['status', 'customerAt', 'lastCust']) && request.resource.data.customerAt == request.time
         ) || (
           // الزبون يلغي طلبه قبل بدء التجهيز
           resource.data.status in ['new', 'awaiting'] && request.resource.data.status == 'canceled'
-          && onlyKeys(['status', 'customerAt', 'canceledByCustomer'])
+          && onlyKeys(['status', 'customerAt', 'canceledByCustomer', 'lastCust'])
           && request.resource.data.canceledByCustomer == true && request.resource.data.customerAt == request.time
         ) || (
           // تقييم مرة واحدة بعد انتهاء الطلب
           resource.data.status == 'done' && !('rating' in resource.data)
-          && onlyKeys(['rating', 'ratingNote', 'ratedAt'])
+          && onlyKeys(['rating', 'ratingNote', 'ratedAt', 'itemRates'])
+          && request.resource.data.get('itemRates', {}) is map && request.resource.data.get('itemRates', {}).size() <= 150
           && request.resource.data.rating is number && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
           && request.resource.data.ratingNote is string && request.resource.data.ratingNote.size() <= 300
           && request.resource.data.ratedAt == request.time
         ) || (
           // إشعار رسالة جديدة من الزبون
-          onlyKeys(['lastMsgAt', 'lastMsgFrom'])
+          onlyKeys(['lastMsgAt', 'lastMsgFrom', 'lastMsgKind'])
           && request.resource.data.lastMsgFrom == 'customer' && request.resource.data.lastMsgAt == request.time
+        ) || (
+          // الزبون ردّ على البديل (موافق / بلا بديل)
+          'subs' in resource.data && resource.data.status in ['awaiting', 'preparing']
+          && onlyKeys(['subAns', 'customerAt', 'lastCust'])
+          && request.resource.data.subAns is map && request.resource.data.subAns.size() <= 150
+          && request.resource.data.customerAt == request.time
+        ) || (
+          // إيصال التحويل (مرة وحدة) مع رسالة الصورة
+          !('paidClaim' in resource.data) && resource.data.status in ['new', 'awaiting', 'preparing', 'done']
+          && onlyKeys(['paidClaim', 'lastCust', 'customerAt', 'lastMsgAt', 'lastMsgFrom', 'lastMsgKind'])
+          && request.resource.data.paidClaim == true && request.resource.data.lastMsgFrom == 'customer'
+          && request.resource.data.customerAt == request.time && request.resource.data.lastMsgAt == request.time
+        ) || (
+          // بلاغ مشكلة بعد الاستلام (مرة وحدة)
+          resource.data.status == 'done' && !('issue' in resource.data)
+          && onlyKeys(['issue', 'lastCust', 'customerAt', 'lastMsgAt', 'lastMsgFrom', 'lastMsgKind'])
+          && request.resource.data.issue == true && request.resource.data.lastMsgFrom == 'customer'
+          && request.resource.data.customerAt == request.time && request.resource.data.lastMsgAt == request.time
         ) || (
           // الزبون فعّل الإشعارات بعد ما طلب (مرة وحدة)
           onlyKeys(['push']) && !('push' in resource.data) && request.resource.data.push is map
         );
     }
     match /freshOrders/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['status', 'createdAt', 'day', 'code', 'items', 'total', 'name', 'phone', 'address', 'note', 'payment', 'preorder', 'push'])
+      allow create: if request.resource.data.keys().hasOnly(['status', 'createdAt', 'day', 'code', 'items', 'total', 'name', 'phone', 'address', 'note', 'payment', 'preorder', 'push',
+            'slot', 'area', 'deliveryFee', 'feeAuto', 'loc', 'gift', 'hasList', 'lc', 'usePts', 'ref'])
         && (!('push' in request.resource.data) || request.resource.data.push is map)
+        && request.resource.data.get('slot', '') is string && request.resource.data.get('slot', '').size() <= 40
+        && request.resource.data.get('area', '') is string && request.resource.data.get('area', '').size() <= 60
+        && request.resource.data.get('deliveryFee', 0) is number && request.resource.data.get('deliveryFee', 0) >= 0 && request.resource.data.get('deliveryFee', 0) <= 1000000
+        && request.resource.data.get('feeAuto', false) is bool && request.resource.data.get('hasList', false) is bool
+        && (!('loc' in request.resource.data) || (request.resource.data.loc is map && request.resource.data.loc.size() <= 3))
+        && (!('gift' in request.resource.data) || (request.resource.data.gift is map && request.resource.data.gift.size() <= 3))
+        && request.resource.data.get('lc', '') is string && request.resource.data.get('lc', '').size() <= 12
+        && request.resource.data.get('ref', '') is string && request.resource.data.get('ref', '').size() <= 12
+        && request.resource.data.get('usePts', 0) is int && request.resource.data.get('usePts', 0) >= 0 && request.resource.data.get('usePts', 0) <= 1000000
         && request.resource.data.status == 'new'
         && request.resource.data.createdAt == request.time
         && request.resource.data.items is list
-        && request.resource.data.items.size() > 0
+        && (request.resource.data.items.size() > 0 || request.resource.data.get('hasList', false) == true)
         && request.resource.data.items.size() <= 150
         && request.resource.data.total is number
         && request.resource.data.get('preorder', false) is bool
@@ -282,10 +311,12 @@ service cloud.firestore {
       allow list: if isActive();
       allow update: if custUpdate()
         || (isActive()
-          && onlyKeys(['lastMsgAt', 'lastMsgFrom'])
+          && onlyKeys(['lastMsgAt', 'lastMsgFrom', 'lastMsgKind', 'photoAt'])
           && request.resource.data.lastMsgFrom == 'staff' && request.resource.data.lastMsgAt == request.time)
         || (isActive()
-          && onlyKeys(['status', 'deliveryFee', 'confirmedByStaff', 'claimedBy', 'claimedName', 'claimedAt', 'updatedAt', 'invoiceId', 'doneAt', 'cancelReason', 'canceledBy'])
+          && onlyKeys(['status', 'deliveryFee', 'confirmedByStaff', 'claimedBy', 'claimedName', 'claimedAt', 'updatedAt', 'invoiceId', 'doneAt', 'cancelReason', 'canceledBy',
+                'total', 'subs', 'subsAt', 'paidOk', 'ptsDone', 'ptsEarned', 'ptsUsed'])
+          && request.resource.data.total is number && request.resource.data.get('subs', {}) is map
           && request.resource.data.status in ['awaiting', 'preparing', 'done', 'canceled']
           && request.resource.data.get('deliveryFee', 0) is number && request.resource.data.get('deliveryFee', 0) >= 0
           && (resource.data.status != 'canceled' || can('orders'))
@@ -302,18 +333,41 @@ service cloud.firestore {
         allow create: if request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
           && request.resource.data.at == request.time
+          && request.resource.data.get('kind', 'text') in ['text', 'photo', 'list', 'receipt', 'issue']
+          && (!('img' in request.resource.data) || (request.resource.data.img is string && request.resource.data.img.size() <= 450000))
           && (
             (request.resource.data.from == 'customer'
-              && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'at'])
+              && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'at', 'kind', 'img'])
               && request.resource.data.name is string && request.resource.data.name.size() <= 80
               && exists(/databases/$(database)/documents/freshOrders/$(id)))
             || (request.resource.data.from == 'staff' && isActive()
-              && request.resource.data.keys().hasOnly(['from', 'uid', 'name', 'text', 'at'])
+              && request.resource.data.keys().hasOnly(['from', 'uid', 'name', 'text', 'at', 'kind', 'img'])
               && request.resource.data.uid == request.auth.uid)
           );
         allow update: if false;
         allow delete: if isOwner();
       }
+    }
+
+    // سلة العيلة المشتركة: اللي معه الرابط (رقم عشوائي طويل) بيشوفها وبيزيد عليها
+    match /sharedCarts/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if id.size() >= 16
+        && request.resource.data.keys().hasOnly(['items', 'updatedAt', 'by'])
+        && request.resource.data.items is map && request.resource.data.items.size() <= 150
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.get('by', '') is string && request.resource.data.get('by', '').size() <= 40;
+      allow delete: if false;
+    }
+
+    // نقاط الولاء: الزبون بيقرأ نقاطه بكوده، والموظفين بس بيكتبوا
+    match /loyalty/{code} {
+      allow get: if true;
+      allow list: if isActive();
+      allow create, update: if isActive()
+        && request.resource.data.get('pts', 0) is number && request.resource.data.get('pts', 0) >= 0;
+      allow delete: if isOwner();
     }
 
     // المحادثة
