@@ -1,5 +1,5 @@
 rules_version = '2';
-// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 8 (تحديث 12: البدائل، صور الطلب، الهدايا، المناطق، النقاط، سلة العيلة)
+// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 9 (تحديث 13: السائقين، الكوبونات، تعديل الطلب، المخزون، الشكاوى، السجل)
 // انسخ هذا الملف كاملاً والصقه في: Firestore Database > Rules ثم اضغط Publish
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -250,7 +250,8 @@ service cloud.firestore {
         ) || (
           // تقييم مرة واحدة بعد انتهاء الطلب
           resource.data.status == 'done' && !('rating' in resource.data)
-          && onlyKeys(['rating', 'ratingNote', 'ratedAt', 'itemRates'])
+          && onlyKeys(['rating', 'ratingNote', 'ratedAt', 'itemRates', 'driverRating'])
+          && request.resource.data.get('driverRating', 0) is int && request.resource.data.get('driverRating', 0) <= 5
           && request.resource.data.get('itemRates', {}) is map && request.resource.data.get('itemRates', {}).size() <= 150
           && request.resource.data.rating is number && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
           && request.resource.data.ratingNote is string && request.resource.data.ratingNote.size() <= 300
@@ -278,13 +279,23 @@ service cloud.firestore {
           && request.resource.data.issue == true && request.resource.data.lastMsgFrom == 'customer'
           && request.resource.data.customerAt == request.time && request.resource.data.lastMsgAt == request.time
         ) || (
+          // الزبون عدّل أصناف طلبه قبل ما ينستلم
+          resource.data.status == 'new' && request.resource.data.status == 'new'
+          && onlyKeys(['items', 'total', 'customerAt', 'lastCust', 'edited'])
+          && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 150
+          && request.resource.data.total is number && request.resource.data.edited == true && request.resource.data.customerAt == request.time
+        ) || (
           // الزبون فعّل الإشعارات بعد ما طلب (مرة وحدة)
           onlyKeys(['push']) && !('push' in resource.data) && request.resource.data.push is map
         );
     }
     match /freshOrders/{id} {
       allow create: if request.resource.data.keys().hasOnly(['status', 'createdAt', 'day', 'code', 'items', 'total', 'name', 'phone', 'address', 'note', 'payment', 'preorder', 'push',
-            'slot', 'area', 'deliveryFee', 'feeAuto', 'loc', 'gift', 'hasList', 'lc', 'usePts', 'ref'])
+            'slot', 'area', 'deliveryFee', 'feeAuto', 'loc', 'gift', 'hasList', 'lc', 'usePts', 'ref', 'forDay', 'pickup', 'coupon', 'wheel'])
+        && request.resource.data.get('forDay', '') is string && request.resource.data.get('forDay', '').size() <= 10
+        && request.resource.data.get('pickup', false) is bool
+        && (!('coupon' in request.resource.data) || (request.resource.data.coupon is map && request.resource.data.coupon.size() <= 2))
+        && request.resource.data.get('wheel', 0) is int && request.resource.data.get('wheel', 0) >= 0 && request.resource.data.get('wheel', 0) <= 10000
         && (!('push' in request.resource.data) || request.resource.data.push is map)
         && request.resource.data.get('slot', '') is string && request.resource.data.get('slot', '').size() <= 40
         && request.resource.data.get('area', '') is string && request.resource.data.get('area', '').size() <= 60
@@ -315,7 +326,8 @@ service cloud.firestore {
           && request.resource.data.lastMsgFrom == 'staff' && request.resource.data.lastMsgAt == request.time)
         || (isActive()
           && onlyKeys(['status', 'deliveryFee', 'confirmedByStaff', 'claimedBy', 'claimedName', 'claimedAt', 'updatedAt', 'invoiceId', 'doneAt', 'cancelReason', 'canceledBy',
-                'total', 'subs', 'subsAt', 'paidOk', 'ptsDone', 'ptsEarned', 'ptsUsed'])
+                'total', 'subs', 'subsAt', 'paidOk', 'ptsDone', 'ptsEarned', 'ptsUsed',
+                'etaAt', 'driverUid', 'driverName', 'driverOpen', 'outAt', 'stockPending', 'stockDone', 'issueState', 'issueNote', 'compPts'])
           && request.resource.data.total is number && request.resource.data.get('subs', {}) is map
           && request.resource.data.status in ['awaiting', 'preparing', 'done', 'canceled']
           && request.resource.data.get('deliveryFee', 0) is number && request.resource.data.get('deliveryFee', 0) >= 0
@@ -325,6 +337,11 @@ service cloud.firestore {
             || resource.data.get('claimedBy', null) == request.auth.uid
             || can('orders')
           ));
+      // السائق المستلم: «قرّبت» و«تم التسليم» والكاش
+      allow update: if isActive() && resource.data.get('driverOpen', null) == request.auth.uid
+        && onlyKeys(['nearAt', 'deliveredAt', 'driverOpen', 'cashIn', 'cashBy', 'updatedAt', 'lastMsgAt', 'lastMsgFrom', 'lastMsgKind'])
+        && request.resource.data.get('cashBy', request.auth.uid) == request.auth.uid
+        && request.resource.data.get('cashIn', 0) is number;
       allow delete: if isOwner();
 
       // محادثة الزبون مع المجهّز داخل الطلب
@@ -333,7 +350,8 @@ service cloud.firestore {
         allow create: if request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
           && request.resource.data.at == request.time
-          && request.resource.data.get('kind', 'text') in ['text', 'photo', 'list', 'receipt', 'issue']
+          && request.resource.data.get('kind', 'text') in ['text', 'photo', 'list', 'receipt', 'issue', 'delivered']
+          && (request.resource.data.get('kind', 'text') != 'delivered' || request.resource.data.from == 'staff')
           && (!('img' in request.resource.data) || (request.resource.data.img is string && request.resource.data.img.size() <= 450000))
           && (
             (request.resource.data.from == 'customer'
@@ -368,6 +386,52 @@ service cloud.firestore {
       allow create, update: if isActive()
         && request.resource.data.get('pts', 0) is number && request.resource.data.get('pts', 0) >= 0;
       allow delete: if isOwner();
+    }
+
+    // أصناف طلبها الزبائن (مش موجودة)
+    match /requests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['name', 'note', 'phone', 'status', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 120
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.status == 'new' && request.resource.data.at == request.time;
+      allow read, update, delete: if isActive();
+    }
+    // سجل الأعطال: بيوصل للمالك
+    match /errors/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['msg', 'src', 'page', 'ua', 'at', 'uid'])
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 300
+        && request.resource.data.src is string && request.resource.data.src.size() <= 200
+        && request.resource.data.ua is string && request.resource.data.ua.size() <= 160
+        && request.resource.data.at == request.time;
+      allow read, delete: if isOwner();
+    }
+    // كوبونات الخصم: الزبون بيتأكد من كود واحد بس (ما بيقدر يشوف القائمة)
+    match /coupons/{code} {
+      allow get: if true;
+      allow list: if isActive();
+      allow create, delete: if can('offers') || can('stock');
+      allow update: if can('offers') || can('stock') || (isActive() && onlyKeys(['used']));
+    }
+    // إحصاءات اليوم (الأكثر طلباً) ونسب الرضا: للعرض بس
+    match /stats/{id} {
+      allow read: if true;
+      allow write: if isActive();
+    }
+    // ملف الزبون: VIP / حظر / ملاحظة
+    match /custFlags/{phone} {
+      allow read, write: if isActive();
+    }
+    // سجل التعديلات
+    match /audit/{id} {
+      allow create: if isActive() && request.resource.data.uid == request.auth.uid && request.resource.data.at == request.time;
+      allow read: if isOwner() || (isActive() && me().role == 'admin');
+      allow update, delete: if false;
+    }
+    // تسوية كاش السائقين
+    match /cash/{id} {
+      allow read: if isActive();
+      allow create, update: if isOwner();
     }
 
     // المحادثة

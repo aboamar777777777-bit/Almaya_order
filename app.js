@@ -307,7 +307,7 @@ function renderSetup() {
 }
 
 /* ---------------- session ---------------- */
-function stopData() { S.unsubs.forEach(u => { try { u(); } catch (e) {} }); S.unsubs = []; if (S.cat) { S.cat.stop(); S.cat = null; } }
+function stopData() { S.unsubs.forEach(u => { try { u(); } catch (e) {} }); S.unsubs = []; if (S.cat) { S.cat.stop(); S.cat = null; } S._stockWatch = false; S._flagWatch = false; if (S._delivUn) { S._delivUn(); S._delivUn = null; } }
 function stopSession() {
   stopData();
   stopOfferSub(); S.offerSet = null; S.offerData = null;
@@ -336,7 +336,7 @@ function onProfile(snap) {
     return renderBlocked('حسابك موقوف', 'يرجى التواصل مع الإدارة لإعادة تفعيل الحساب.');
   }
   const key = S.profile.role + '|' + JSON.stringify(S.profile.perms || {});
-  if (S.shellKey !== key) { S.shellKey = key; startData(); renderShell(); }
+  if (S.shellKey !== key) { S.shellKey = key; startData(); renderShell(); if (!checkIdle()) setTimeout(showLock, 50); }
   else updateTop();
 }
 
@@ -367,6 +367,7 @@ function startData() {
   if (can('stock') || can('offers')) startCatalog();
   if (can('offers')) S.unsubs.push(onSnapshot(doc(db, 'catalog', 'promo'), s => { S.promo = { ads: [], videos: [], ...(s.data() || {}) }; if (S.tab === 'promo' && !document.querySelector('.back')) renderTab(true); }, e => console.warn('promo', e)));
   S.unsubs.push(onSnapshot(query(collection(db, 'freshOrders'), where('status', 'in', ['new', 'awaiting', 'preparing'])), s => onFresh(rowsOf(s)), e => console.warn('fresh', e)));
+  watchFlags(); watchPendingStock();
 }
 
 const rowsOf = s => s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), _pending: d.metadata.hasPendingWrites }));
@@ -379,7 +380,7 @@ async function loadUsers(force) {
   if (!force && Date.now() - S.usersAt < 120000) return S.users;
   try {
     const s = await getDocs(collection(db, 'users'));
-    S.users = {}; s.docs.forEach(d => S.users[d.id] = { id: d.id, ...d.data() }); S.usersAt = Date.now();
+    S.users = {}; s.docs.forEach(d => S.users[d.id] = { id: d.id, ...d.data() }); S.usersAt = Date.now(); syncDrivers(S.users);
   } catch (e) { console.warn('users', e); }
   return S.users;
 }
@@ -390,7 +391,7 @@ async function loadUsers(force) {
 const TAB_INFO = {
   home: ['الرئيسية', 'home'], new: ['فاتورة', 'plus'], mine: ['فواتيري', 'receipt'], orders: ['الفواتير', 'receipt'],
   reports: ['التقارير', 'chart'], customers: ['الزبائن', 'users'], chat: ['المحادثة', 'chat'], account: ['حسابي', 'user'],
-  fresh: ['الطلبات', 'basket'], stock: ['المخزون', 'box'], spaces: ['فرص الاستثمار', 'store'], offers: ['صانع العروض', 'tag'], promo: ['الإعلانات', 'video'], dash: ['لوحة المايا', 'chart']
+  fresh: ['الطلبات', 'basket'], stock: ['المخزون', 'box'], spaces: ['فرص الاستثمار', 'store'], offers: ['صانع العروض', 'tag'], promo: ['الإعلانات', 'video'], dash: ['لوحة المايا', 'chart'], deliv: ['توصيلاتي', 'truck']
 };
 function tabCandidates() {
   const T = [];
@@ -411,7 +412,7 @@ function tabCandidates() {
     if (can('spaces')) T.push('spaces');
     T.push('account');
   } else if (S.profile.role === 'driver') {
-    T.push('new', 'fresh', 'mine', 'customers', 'chat');
+    T.push('new', 'fresh', 'deliv', 'chat', 'mine', 'customers');
     if (viewAll) T.push('home');
     if (can('orders')) T.push('orders');
     if (can('reports')) T.push('reports');
@@ -425,6 +426,7 @@ function tabCandidates() {
     if (can('reports')) T.push('reports');
     T.push('customers', 'chat');
     if (isOwner() || S.profile.role === 'admin' || can('reports')) T.push('dash');
+    T.push('deliv');
     if (can('orders')) T.push('orders');
     if (can('stock')) T.push('stock');
     if (can('offers')) T.push('offers', 'promo');
@@ -552,7 +554,7 @@ async function saveOrder({ phone, name, address, amount, note, courier, custNote
   if (!back) b.set(doc(db, 'customerStats', phone), { phone, name, count: increment(1), lastAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true });
   b.set(doc(db, 'customerTotals', phone), { total: increment(amount), updatedAt: serverTimestamp() }, { merge: true });
   const commit = b.commit();
-  if (freshId) commit.then(() => { pushNotify('order', freshId); loyaltyOnDone(freshId); }).catch(() => {});
+  if (freshId) commit.then(() => { pushNotify('order', freshId); loyaltyOnDone(freshId); statsOnDone(freshId); stockOnDone(freshId); }).catch(() => {});
   if (back) commit.then(() => backStats(phone, name, when)).catch(() => {});
   upsertCustomer(phone, name, address, custNote).catch(e => console.warn('customer', e));
   rememberCourier(courier);
@@ -1265,6 +1267,7 @@ function freshCard(o) {
   if (o.status === 'awaiting' && mayAct) acts.push(`<button class="btn sm wa" data-fa="wa" data-id="${esc(o.id)}">${ic('wa')} إرسال للزبون</button>`, `<button class="btn sm ghost" data-fa="agree" data-id="${esc(o.id)}">${ic('check')} الزبون وافق</button>`);
   if (['awaiting', 'preparing'].includes(o.status) && mayAct) acts.push(`<button class="btn sm line" data-fa="pick" data-id="${esc(o.id)}">${ic('list')} قائمة التجهيز</button>`, `<button class="btn sm line" data-fa="photo" data-id="${esc(o.id)}">${ic('camera')} صوّر الطلب</button>`);
   if (o.status === 'preparing' && mayAct) acts.push(`<button class="btn sm" data-fa="invoice" data-id="${esc(o.id)}">${ic('receipt')} تحويل لفاتورة</button>`);
+  if (['preparing', 'done'].includes(o.status) && mayAct && !o.pickup && !o.driverUid) acts.push(`<button class="btn sm line" data-fa="hand" data-id="${esc(o.id)}">${ic('truck')} سلّم لسائق</button>`);
   if (o.paidClaim && !o.paidOk && mayAct) acts.push(`<button class="btn sm ghost" data-fa="paid" data-id="${esc(o.id)}">${ic('check')} وصل التحويل</button>`);
   if (o.loc) acts.push(`<a class="btn sm line" href="${esc(mapLink(o))}" target="_blank" rel="noopener">${ic('pin')} الموقع</a>`);
   if (o.status === 'done' && !o.rating && mayAct) acts.push(`<button class="btn sm line" data-fa="rateLink" data-id="${esc(o.id)}">${ic('wa')} طلب تقييم</button>`);
@@ -1320,6 +1323,7 @@ VIEWS.fresh = async (v, soft) => {
     else if (a === 'rateLink') rateLinkWA(o);
     else if (a === 'detail') freshDetail(o, v);
     else if (a === 'pick') pickList(o);
+    else if (a === 'hand') handoff(o);
     else if (a === 'photo') photoOrder(o);
     else if (a === 'paid') confirmPaid(o, b);
   };
@@ -1333,11 +1337,13 @@ function claimSheet(o) {
     ${auto ? `<div class="note-box">${ic('check')}<span>الزبون اختار منطقة <b>${esc(o.area)}</b> ووافق على توصيل ${esc(num(fee0))}. إذا ما غيّرت الرقم، الطلب بيبلّش تجهيز دغري.${tbl && Number(tbl.fee) !== fee0 ? `<br><b style="color:var(--red)">تنبيه: سعر المنطقة بالجدول ${esc(num(tbl.fee))}</b>` : ''}</span></div>` : ''}
     <form id="fCl"><label class="f"><span>قيمة التوصيل (${esc(S.settings.currency || '')})</span><input class="in ltr" name="fee" inputmode="numeric" placeholder="مثلاً 2000" value="${esc(String(fee0))}"></label>
     <div class="chips" style="margin:-4px 0 14px">${[0, 1000, 2000, 3000, 5000].map(x => `<button type="button" class="chip pick" data-fee="${x}">${x ? num(x) : 'مجاني'}</button>`).join('')}</div>
+    <p class="fsec" style="margin-top:0">الوقت المتوقع ${o.pickup ? 'للتجهيز' : 'للتوصيل'}</p><div class="chips" id="etaC" style="margin:-4px 0 14px">${[20, 30, 45, 60, 90, 120].map(x => `<button type="button" class="chip pick" data-eta="${x}">${x < 60 ? x + ' د' : x / 60 + ' س'}</button>`).join('')}</div>
     ${o.hasList ? `<label class="f"><span>مجموع الأصناف (تقريبي، اختياري)</span><input class="in ltr" name="tot" inputmode="numeric" placeholder="بيبين للزبون مع الرسوم"></label>` : ''}
     <p class="mute" style="font-size:13px;margin:0 0 12px">إذا وضعت رسوم توصيل، يصل للزبون طلب موافقة. وإذا كان التوصيل مجانياً يبدأ التجهيز مباشرة.</p>
     <div class="err" id="clErr"></div><button class="btn full">${ic('check')} استلام الطلب</button></form>`);
   const f = s.el.querySelector('#fCl');
   s.el.querySelectorAll('[data-fee]').forEach(b => b.onclick = () => { f.fee.value = b.dataset.fee; s.el.querySelectorAll('[data-fee]').forEach(x => x.classList.toggle('on', x === b)); });
+  let eta = 0; s.el.querySelectorAll('[data-eta]').forEach(b => b.onclick = () => { eta = Number(b.dataset.eta); s.el.querySelectorAll('[data-eta]').forEach(x => x.classList.toggle('on', x === b)); });
   f.onsubmit = async e => {
     e.preventDefault();
     const fee = parseAmount(f.fee.value === '' ? 'NaN' : f.fee.value), tot = f.tot && f.tot.value.trim() ? parseAmount(f.tot.value) : null;
@@ -1346,7 +1352,7 @@ function claimSheet(o) {
     const status = sameAuto || (fee === 0 && tot == null) ? 'preparing' : 'awaiting';
     f.querySelector('button.btn').disabled = true;
     try {
-      await updateDoc(doc(db, 'freshOrders', o.id), { status, deliveryFee: fee, ...(tot != null && tot >= 0 ? { total: tot } : {}), claimedBy: S.user.uid, claimedName: S.profile.name, claimedAt: serverTimestamp(), updatedAt: serverTimestamp() }); pushNotify('order', o.id);
+      await updateDoc(doc(db, 'freshOrders', o.id), { status, deliveryFee: fee, ...(tot != null && tot >= 0 ? { total: tot } : {}), claimedBy: S.user.uid, claimedName: S.profile.name, claimedAt: serverTimestamp(), updatedAt: serverTimestamp(), ...(eta ? { etaAt: Timestamp.fromDate(new Date(Date.now() + eta * 6e4)) } : {}) }); pushNotify('order', o.id);
       ringMuted.add(o.id); updateRing();
       s.close();
       S.freshMode = status;
@@ -1378,16 +1384,16 @@ async function staffAgree(o, btn) {
 }
 
 async function freshToInvoice(o) {
-  const fee = Number(o.deliveryFee) || 0, adj = adjustedTotal(o), pd = await ptsDiscount(o);
+  const fee = Number(o.deliveryFee) || 0, adj = adjustedTotal(o), pd = await ptsDiscount(o) + ((o.coupon && o.coupon.off) || 0);
   const subsN = Object.keys(subsOf(o)).length;
-  S.prefill = { id: o.id, code: o.code || o.id.slice(0, 5), phone: o.phone, name: o.name, address: o.address, total: Math.max(0, adj - pd), note: [o.note, fee ? `توصيل ${num(fee)}` : '', pd ? `خصم نقاط ${num(pd)}` : '', subsN ? `${subsN} بديل/خالص` : '', o.gift ? `هدية لـ${o.gift.name}` : ''].filter(Boolean).join(' · ') };
+  S.prefill = { id: o.id, code: o.code || o.id.slice(0, 5), phone: o.phone, name: o.name, address: o.address, total: Math.max(0, adj - pd), note: [o.note, fee ? `توصيل ${num(fee)}` : '', pd ? `خصم ${o.coupon ? 'كوبون ' + o.coupon.code + ' و' : ''}نقاط ${num(pd)}` : '', subsN ? `${subsN} بديل/خالص` : '', o.gift ? `هدية لـ${o.gift.name}` : ''].filter(Boolean).join(' · ') };
   S.draftPhoto = null;
   go('new');
 }
 
 function freshChat(o) {
   S.chatOpen = o.id;
-  const quick = ['طلبك قيد التجهيز الآن', 'السوّاق في الطريق إليك', 'أحد الأصناف غير متوفر، هل نستبدله بصنف مشابه؟', 'شكراً لك، طلبك جاهز'];
+  const quick = quickReplies();
   const s = sheet(`${sheetHead('محادثة · ' + o.name)}<p class="mute" style="margin:-6px 0 8px;font-size:13px">طلب <span class="ltr">#${esc(o.code)}</span> · <span dir="ltr">${esc(o.phone)}</span></p>
     <div class="fmsgs" id="fm"><div class="spin"></div></div>
     <div class="chips" style="margin:8px 0">${quick.map(q => `<button type="button" class="chip pick" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
@@ -1429,7 +1435,7 @@ function freshDetail(o, v) {
       <tr><td colspan="3">مجموع الأصناف${Object.keys(subsOf(o)).length ? ' (بعد البدائل)' : ''}</td><td class="n">${esc(num(adjustedTotal(o)))}</td></tr>
       ${fee ? `<tr><td colspan="3">التوصيل</td><td class="n">${esc(num(fee))}</td></tr>` : ''}
       <tr><td colspan="3"><b>الإجمالي</b></td><td class="n">${esc(money(adjustedTotal(o) + fee))}</td></tr></tbody></table>
-    <div class="actions">${contactButtons(o.phone, o.name)}</div>
+    <div class="actions">${contactButtons(o.phone, o.name)}<button class="btn line" data-a="file">${ic('user')} ملف الزبون</button><button class="btn line" data-a="print">${ic('receipt')} طباعة</button>${['preparing', 'done'].includes(o.status) && !o.pickup && (mine || can('orders')) ? `<button class="btn line" data-a="hand">${ic('truck')} ${o.driverName ? 'غيّر السائق' : 'سلّم لسائق'}</button>` : ''}</div>
     <div class="actions">
       ${o.status === 'new' ? `<button class="btn" data-a="claim">${ic('check')} استلام الطلب</button>` : ''}
       ${['awaiting', 'preparing'].includes(o.status) && (mine || can('orders')) ? `<button class="btn line" data-a="pick">${ic('list')} قائمة التجهيز</button><button class="btn line" data-a="photo">${ic('camera')} صوّر الطلب</button>` : ''}
@@ -1441,6 +1447,9 @@ function freshDetail(o, v) {
     if (a === 'claim') { s.close(); claimSheet(o); }
     if (a === 'invoice') { s.close(); freshToInvoice(o); }
     if (a === 'pick') { s.close(); pickList(o); }
+    if (a === 'file') customerFile(o);
+    if (a === 'print') printOrder(o);
+    if (a === 'hand') { s.close(); handoff(o); }
     if (a === 'photo') photoOrder(o);
     if (a === 'cancel') {
       s.close();
@@ -1484,6 +1493,9 @@ function openOffersStaff() {
 }
 
 /* ---------------- stock (products of فريش and الصالة) ---------------- */
+// صور WebP: نفس الشكل بالعين وأخف، وإذا التلفون ما بيدعمها بنرجع لـ JPEG
+let _webp = null;
+const WEBP_OK = () => { if (_webp == null) { try { const c = document.createElement('canvas'); c.width = c.height = 2; _webp = c.toDataURL('image/webp').startsWith('data:image/webp'); } catch (e) { _webp = false; } } return _webp; };
 async function drawImage(file, w, h, maxLen, crop = true) {
   // crop: true = قص للمقاس · false = تصغير فقط · 'pad' = الصورة كاملة داخل مربع أبيض بدون قص
   const url = file instanceof Blob ? URL.createObjectURL(file) : null;
@@ -1496,10 +1508,11 @@ async function drawImage(file, w, h, maxLen, crop = true) {
     else if (crop) { const r = w / h; if (nw / nh > r) { sw = nh * r; sx = (nw - sw) / 2; } else { sh = nw / r; sy = (nh - sh) / 2; } }
     else { const k = Math.min(1, w / nw); w = Math.round(nw * k); h = Math.round(nh * k); dw = w; dh = h; }
     let out = '', q = 0.8, sc = 1;
+    const fmt = WEBP_OK() ? 'image/webp' : 'image/jpeg';
     for (let t = 0; t < 10; t++) {
       const c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, sx, sy, sw, sh, dx * sc, dy * sc, dw * sc, dh * sc);
-      out = c.toDataURL('image/jpeg', q);
+      out = c.toDataURL(fmt, q);
       if (out.length < maxLen) break;
       if (q > 0.55) q -= 0.08; else sc *= 0.85;
     }
@@ -1518,7 +1531,7 @@ function loadThumbs(root) {
   });
 }
 
-const CAT_KEYS = ['open', 'cats', 'payments', 'notice', 'thanks', 'seasonsOn', 'seasonShift', 'hours', 'waNumber', 'flyers', 'flyersUntil', 'spaces', 'social', 'secs', 'pushWorker', 'about', 'areas', 'slots', 'payAccounts', 'loyalty'];
+const CAT_KEYS = ['open', 'cats', 'payments', 'notice', 'thanks', 'seasonsOn', 'seasonShift', 'hours', 'waNumber', 'flyers', 'flyersUntil', 'spaces', 'social', 'secs', 'pushWorker', 'about', 'areas', 'slots', 'payAccounts', 'loyalty', 'freeOver', 'minOrder', 'pickup', 'iftarOn', 'iftarShift', 'suhoorShift', 'wheel'];
 async function saveCatalog(mut) {
   const ref = doc(db, 'catalog', 'fresh');
   let cur, raw = {};
@@ -1585,7 +1598,7 @@ VIEWS.stock = (v, soft) => {
   const q = norm(S.stockQ || '');
   const inW = it => S.stockW === 'all' || secWorld(it.sec) === S.stockW;
   const shown = items.filter(inW)
-    .filter(it => S.stockCat === 'all' || (S.stockCat === 'offer' ? it.offer : S.stockCat === 'out' ? !it.inStock : S.stockCat === 'noimg' ? !it.imgV : S.stockCat === 'star' ? it.featured : it.sec === S.stockCat))
+    .filter(it => S.stockCat === 'all' || (S.stockCat === 'offer' ? it.offer : S.stockCat === 'out' ? !it.inStock : S.stockCat === 'noimg' ? !it.imgV : S.stockCat === 'exp' ? (it.expiry && it.expiry - dayN() <= 7) : S.stockCat === 'low' ? (it.qty != null && it.qty <= 5) : S.stockCat === 'star' ? it.featured : it.sec === S.stockCat))
     .filter(it => !q || norm(it.name).includes(q) || (it.barcode && it.barcode.includes(q)))
     .sort((a, b) => (SECS().findIndex(s => s.k === a.sec) - SECS().findIndex(s => s.k === b.sec)) || a.name.localeCompare(b.name, 'ar'));
   const nOut = items.filter(it => !it.inStock).length, fl = (cat.flyers || []).length;
@@ -1600,6 +1613,9 @@ VIEWS.stock = (v, soft) => {
         <button class="btn sm line" id="sImp">${ic('upload')} استيراد Excel</button>
         <button class="btn sm line" id="sImgs">${ic('image')} رفع صور كتير</button>
         <button class="btn sm line" id="sSnap">${ic('camera')} تصوير سريع</button>
+        <button class="btn sm line" id="sReq">${ic('list')} أصناف طلبها الزبائن</button>
+        <button class="btn sm line" id="sBulk">${ic('tag')} تغيير أسعار بنسبة</button>
+        <button class="btn sm line" id="sSlg">${ic('check')} ذبح اليوم</button>
         <button class="btn sm line" id="sNeed">${ic('image')} صوّر الناقص (${items.filter(it => !it.imgV).length})</button>
         <button class="btn sm line" id="sFly">${ic('tag')} صفحات العروض${fl ? ` (${fl})` : ''}</button>
         <button class="btn sm line" id="sLink">${ic('share')} رابط الزبائن</button>
@@ -1610,7 +1626,7 @@ VIEWS.stock = (v, soft) => {
       </div></div>
     <div class="tiles t4"><div class="tile"><small>كل الأصناف</small><b>${items.length}</b></div><div class="tile"><small>فريش</small><b>${nW('fresh')}</b></div><div class="tile"><small>الصالة</small><b>${nW('hall')}</b></div><div class="tile"><small>نفد</small><b style="color:var(--red)">${nOut}</b></div></div>
     <div class="seg seg3" id="sW">${[['all', 'الكل'], ['fresh', 'فريش'], ['hall', 'الصالة']].map(([k, l]) => `<button data-w="${k}" class="${S.stockW === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div class="chips lvchips" id="sCats">${[['all', 'الكل'], ...secChips, ['offer', 'العروض'], ['star', 'الأكثر طلباً'], ['out', 'النافد'], ['noimg', 'بدون صورة']].map(([k, l]) => `<button class="lvf ${S.stockCat === k ? 'on' : ''}" data-c="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+    <div class="chips lvchips" id="sCats">${[['all', 'الكل'], ...secChips, ['offer', 'العروض'], ['star', 'الأكثر طلباً'], ['out', 'النافد'], ['noimg', 'بدون صورة'], ['low', 'كمية قليلة'], ['exp', 'قرب ينتهي']].map(([k, l]) => `<button class="lvf ${S.stockCat === k ? 'on' : ''}" data-c="${esc(k)}">${esc(l)}</button>`).join('')}</div>
     <div class="search sbar">${ic('search')}<input class="in" id="sQ" placeholder="ابحث بالاسم أو الباركود" value="${esc(S.stockQ || '')}"><button class="icon-btn" id="sScan" aria-label="قراءة باركود">${ic('barcode')}</button></div>
     ${shown.length ? `<div class="row" style="margin-bottom:10px;align-items:center"><span class="mute" style="font-size:13px">${shown.length} صنف</span><span style="flex:1"></span><button class="btn sm ghost" id="sAllIn">${ic('check')} تعليم المعروض متوفر</button></div>` : ''}
     <div class="list" id="sList">${page.map(it => `<div class="prod ${it.inStock ? '' : 'out'}">${it.imgV ? `<span class="thumb" data-thumb="${esc(it.id)}" data-v="${esc(it.imgV)}"></span>` : `<span class="thumb none">${ic('camera')}</span>`}
@@ -1624,7 +1640,7 @@ VIEWS.stock = (v, soft) => {
   on('sAddI', () => productForm(null, v));
   on('sLink', () => shareText(`نزّل تطبيق ${SHOP} واطلب فريش والصالة لباب بيتك:\n${installLink()}`));
   on('sQr', qrSheet); on('sFly', () => flyersManager()); on('sImp', () => productImport(v)); on('sSet', () => pageSettings(v));
-  on('sImgs', () => bulkImages(v)); on('sSnap', () => quickPhoto(v)); on('sNeed', () => quickPhoto(v, { queue: true })); on('sBak', backupSheet);
+  on('sImgs', () => bulkImages(v)); on('sSnap', () => quickPhoto(v)); on('sNeed', () => quickPhoto(v, { queue: true })); on('sReq', requestsSheet); on('sBulk', () => bulkPrice(v)); on('sSlg', () => slaughterToday(v)); on('sBak', backupSheet);
   on('sSp', () => go('spaces'));
   on('sMore', () => { S.stockLimit += 120; VIEWS.stock(v, true); });
   on('sScan', () => scanSheet('اقرأ باركود الصنف', code => { S.stockQ = code; S.stockW = 'all'; S.stockCat = 'all'; const it = S.cat.byBarcode(code); VIEWS.stock(v, true); if (it) productForm(it, v); else toast('ما في صنف بهالباركود، فيك تضيفه كصنف جديد', ''); }));
@@ -1664,9 +1680,15 @@ function productForm(it, v, preset = {}) {
       <label class="f"><span>أقل زيادة بالكمية</span><select class="in" name="s">${[0.25, 0.5, 1].map(x => `<option value="${x}" ${Number(it.step) === x ? 'selected' : ''}>${x === 0.25 ? 'ربع' : x === 0.5 ? 'نص' : 'واحد'} (${x})</option>`).join('')}</select></label></div>
     <label class="f"><span>وصف قصير (اختياري)</span><input class="in" name="d" value="${esc(it.desc)}" placeholder="مثلاً: طازج يومياً"></label>
     <label class="check"><input type="checkbox" name="i" ${it.inStock ? 'checked' : ''}>متوفر في المخزون</label>
-    <label class="check"><input type="checkbox" name="o" ${it.offer ? 'checked' : ''}>عليه عرض (خصم)</label>
-    <div class="${it.offer ? '' : 'hide'}" id="opWrap"><label class="f"><span>سعر العرض</span><input class="in ltr" name="op" inputmode="decimal" value="${esc(it.offerPrice || '')}"></label><p class="mute" id="opPct" style="margin:-6px 0 10px;font-size:13px"></p></div>
+    <label class="check"><input type="checkbox" name="o" ${it.offer || it.offerFrom || it.offerUntil ? 'checked' : ''}>عليه عرض (خصم)</label>
+    <div class="${it.offer || it.offerFrom || it.offerUntil ? '' : 'hide'}" id="opWrap"><label class="f"><span>سعر العرض</span><input class="in ltr" name="op" inputmode="decimal" value="${esc(it.offerPrice || '')}"></label>
+      <div class="grid2"><label class="f"><span>يبلّش (اختياري)</span><input class="in" type="date" name="of" value="${esc(dayToDate(it.offerFrom))}"></label><label class="f"><span>بيخلص (اختياري)</span><input class="in" type="date" name="ou" value="${esc(dayToDate(it.offerUntil))}"></label></div><p class="mute" id="opPct" style="margin:-6px 0 10px;font-size:13px"></p></div>
     <label class="check"><input type="checkbox" name="f" ${it.featured ? 'checked' : ''}>يطلع بـ«الأكثر طلباً» بالصفحة الرئيسية</label>
+    <div class="grid2"><label class="f"><span>المنشأ (اختياري)</span><input class="in" name="og" list="ogL" value="${esc(it.origin || '')}" placeholder="عراقي"><datalist id="ogL"><option>عراقي</option><option>تركي</option><option>إيراني</option><option>سعودي</option><option>أردني</option><option>هندي</option><option>برازيلي</option></datalist></label>
+      <label class="f"><span>الوزن/الحجم بالغرام أو مل</span><input class="in ltr" name="wt" inputmode="numeric" value="${esc(it.weight || '')}" placeholder="مثلاً 900"></label></div>
+    <div class="grid2"><label class="f"><span>الكمية بالمخزن (اختياري)</span><input class="in ltr" name="qn" inputmode="decimal" value="${it.qty != null ? esc(it.qty) : ''}" placeholder="فاضي = بلا عدّ"></label>
+      <label class="f"><span>تاريخ الانتهاء (اختياري)</span><input class="in" type="date" name="ex" value="${esc(dayToDate(it.expiry))}"></label></div>
+    ${it.sec === 'meat' || !edit ? `<label class="f"><span>تاريخ الذبح (للحوم)</span><input class="in" type="date" name="sd" value="${esc(dayToDate(it.slaughter))}"></label>` : ''}
     <label class="f" id="optWrap"><span>خيارات للزبون (اختياري)</span><input class="in" name="op2" value="${esc(it.options || '')}" placeholder="${esc(DEFAULT_OPTS.meat)}"><small class="mute" style="display:block;margin-top:4px">كل مجموعة بتنفصل بـ <b>;</b> وكل خيار بـ <b>|</b>. للحوم بيطلع تلقائياً: مفروم، قطع، شرائح، كباب، كامل + مع دهن أو بلا.</small></label>
     <label class="check"><input type="checkbox" name="k" ${it.kit ? 'checked' : ''}>هاد سلة جاهزة بسعر خاص (رمضان، شوي، فطور...)</label>
     <div class="${it.kit ? '' : 'hide'}" id="kitWrap"><label class="f"><span>شو بالسلة (كل صنف بسطر)</span><textarea class="in" name="kt" rows="4" placeholder="رز 5 كغ&#10;زيت 1 لتر × 2&#10;سكر 2 كغ">${esc(it.kit || '')}</textarea></label></div>
@@ -1699,6 +1721,10 @@ function productForm(it, v, preset = {}) {
     if (!(data.price > 0)) return err.textContent = 'يرجى إدخال سعر صحيح';
     if (data.offer && !(data.offerPrice > 0 && data.offerPrice < data.price)) return err.textContent = 'سعر العرض يجب أن يكون أقل من السعر الأصلي';
     if (data.barcode) { const dup = S.cat.byBarcode(data.barcode); if (dup && dup.id !== it.id) return err.textContent = `هالباركود مستعمل لـ«${dup.name}»`; }
+    data.origin = f.og.value.trim().slice(0, 30); data.weight = parseAmount(f.wt.value) || 0;
+    data.qty = f.qn.value.trim() === '' ? null : Math.max(0, parseAmount(f.qn.value) || 0); if (data.qty === 0) data.inStock = false;
+    data.expiry = dateToDay(f.ex.value); if (f.sd) data.slaughter = dateToDay(f.sd.value);
+    data.offerFrom = f.o.checked ? dateToDay(f.of.value) : 0; data.offerUntil = f.o.checked ? dateToDay(f.ou.value) : 0;
     data.options = f.op2.value.trim().replace(/\s*([|;])\s*/g, '$1').slice(0, 160);
     data.kit = f.k.checked ? f.kt.value.trim().slice(0, 400) : '';
     if (f.k.checked && !data.kit) return err.textContent = 'اكتب شو بالسلة';
@@ -1711,6 +1737,7 @@ function productForm(it, v, preset = {}) {
       if (newImg) { const ver = Date.now(); await setDoc(doc(db, 'productImages', id), { img: newImg, v: ver }); data.imgV = ver; IMG_CACHE[id + ':' + ver] = newImg; }
       if (removeImg) { data.imgV = null; deleteDoc(doc(db, 'productImages', id)).catch(() => {}); }
       await S.cat.apply([data], [], secWorld);
+      audit(edit ? 'تعديل صنف' : 'صنف جديد', data.name, was && was.price !== data.price ? `السعر ${num(was.price)} ← ${num(data.price)}` : was && (was.offerPrice || 0) !== (data.offerPrice || 0) ? `العرض ${num(was.offerPrice || 0)} ← ${num(data.offerPrice || 0)}` : '');
       if (was && data.inStock && !was.inStock) notifyWatchers({ ...was, ...data }, 'back');
       else if (was && data.inStock && priceOf(data) < priceOf(was)) notifyWatchers({ ...was, ...data }, 'price');
       s.close(); toast('تم الحفظ', 'good'); if (v) VIEWS.stock(v, true);
@@ -1719,7 +1746,7 @@ function productForm(it, v, preset = {}) {
   };
   f.querySelector('#pDel')?.addEventListener('click', async () => {
     if (!(await ask(`حذف «${it.name}»؟`, 'حذف'))) return;
-    try { await S.cat.apply([], [it], secWorld); if (it.imgV) deleteDoc(doc(db, 'productImages', it.id)).catch(() => {}); s.close(); toast('تم حذف الصنف', 'good'); if (v) VIEWS.stock(v, true); } catch (x) { toast(errMsg(x), 'bad'); }
+    try { await S.cat.apply([], [it], secWorld); audit('حذف صنف', it.name, ''); if (it.imgV) deleteDoc(doc(db, 'productImages', it.id)).catch(() => {}); s.close(); toast('تم حذف الصنف', 'good'); if (v) VIEWS.stock(v, true); } catch (x) { toast(errMsg(x), 'bad'); }
   });
 }
 
@@ -1846,11 +1873,20 @@ function pageSettings(v) {
     <label class="f"><span>أوقات التوصيل اللي بيختار منها الزبون (كل وقت بسطر)</span><textarea class="in" name="sl" rows="3" placeholder="بأقرب وقت&#10;الصبح (9 - 12)">${esc((cat.slots || []).join('\n'))}</textarea></label>
     <p class="fsec">${ic('coin')} الدفع بالتحويل</p>
     <label class="f"><span>كل حساب بسطر: الاسم | الرقم | اسم صاحب الحساب. بيطلع للزبون كطريقة دفع، وبيرفع صورة الإيصال.</span><textarea class="in" name="pa" rows="3" placeholder="زين كاش | 07801234567 | شركة المايا&#10;مصرف الأول | 1234 5678 | AL-MAYA">${esc((cat.payAccounts || []).map(a => [a.n, a.acc, a.name].filter(Boolean).join(' | ')).join('\n'))}</textarea></label>
+    <p class="fsec">${ic('truck')} الطلب والتوصيل</p>
+    <div class="grid2"><label class="f"><span>توصيل مجاني فوق (0 = بلا)</span><input class="in ltr" name="fo" inputmode="numeric" value="${esc(cat.freeOver || 0)}"></label><label class="f"><span>الحد الأدنى للطلب (0 = بلا)</span><input class="in ltr" name="mo" inputmode="numeric" value="${esc(cat.minOrder || 0)}"></label></div>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="pk" ${cat.pickup !== false ? 'checked' : ''}>خيار «استلام من المحل» للزبون</label>
+    <p class="fsec">${ic('calendar')} رمضان: عدّاد الإفطار والسحور</p>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="io" ${cat.iftarOn !== false ? 'checked' : ''}>أظهر العدّاد برمضان (توقيت بغداد التقريبي)</label>
+    <div class="grid2"><label class="f"><span>تعديل الإفطار (دقائق ±)</span><input class="in ltr" name="is" inputmode="numeric" value="${esc(cat.iftarShift || 0)}"></label><label class="f"><span>تعديل الإمساك (دقائق ±)</span><input class="in ltr" name="ss" inputmode="numeric" value="${esc(cat.suhoorShift || 0)}"></label></div>
+    <p class="mute" style="font-size:13px;margin:-6px 0 12px">الإفطار محسوب على غروب الشمس. إذا المعتمد عندكم بعد الغروب بربع ساعة مثلاً، حط 15.</p>
     <p class="fsec">${ic('star')} نقاط الولاء وكود الصديق</p>
     <label class="check" style="margin-top:0"><input type="checkbox" name="lo" ${(cat.loyalty || {}).on ? 'checked' : ''}>شغّل نقاط الولاء (على رقم تلفون الزبون)</label>
     <div class="grid2"><label class="f"><span>كل كم دينار = نقطة</span><input class="in ltr" name="lp" inputmode="numeric" value="${esc((cat.loyalty || {}).per || 1000)}"></label><label class="f"><span>قيمة النقطة بالدينار</span><input class="in ltr" name="lv" inputmode="numeric" value="${esc((cat.loyalty || {}).val || 10)}"></label></div>
     <label class="f"><span>هدية كود الصديق (نقاط للاتنين، 0 = بلا)</span><input class="in ltr" name="lr" inputmode="numeric" value="${esc((cat.loyalty || {}).ref || 0)}"></label>
     <p class="mute" style="font-size:13px;margin:-6px 0 12px" id="loyEx"></p>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="wo" ${(cat.wheel || {}).on ? 'checked' : ''}>دولاب الحظ بعد كل طلب (بدو نقاط الولاء مشغّلة)</label>
+    <label class="f"><span>جوائز الدولاب بالنقاط (مفصولة بفاصلة، كرّر الرقم ليكثر حظه)</span><input class="in ltr" name="wp" value="${esc(((cat.wheel || {}).prizes || [5, 5, 10, 10, 20, 50]).join(', '))}"></label>
     <p class="fsec">${ic('calendar')} زينة المناسبات</p>
     <label class="check" style="margin-top:0"><input type="checkbox" name="so" ${cat.seasonsOn !== false ? 'checked' : ''}>إظهار زينة المناسبات تلقائياً (رمضان، العيدين، رأس السنة...)</label>
     <label class="f"><span>تعديل التاريخ الهجري (إذا اختلفت رؤية الهلال)</span><select class="in" name="sh">${[[-1, 'يوم قبل'], [0, 'بدون تعديل'], [1, 'يوم بعد']].map(([k, l]) => `<option value="${k}" ${k === (cat.seasonShift || 0) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -1882,8 +1918,9 @@ function pageSettings(v) {
       const payAccounts = f.pa.value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x[0] && x[1]).map(([n, acc, name]) => ({ n: n.slice(0, 30), acc: acc.slice(0, 40), name: (name || '').slice(0, 60) })).slice(0, 5);
       const loyalty = { on: f.lo.checked, per: Math.max(1, parseAmount(f.lp.value) || 1000), val: Math.max(0, parseAmount(f.lv.value) || 0), ref: Math.max(0, Math.round(parseAmount(f.lr.value) || 0)) };
       const about = { address: f.abA.value.trim().slice(0, 200), map: (u => !u ? '' : /^https?:\/\//.test(u) ? u : 'https://' + u)(f.abM.value.trim()).slice(0, 300), phone: f.abP.value.trim().slice(0, 30), hours: f.abH.value.trim().slice(0, 80), text: f.abT.value.trim().slice(0, 200) };
-      await saveCatalog(c => ({ ...c, about, areas, slots, payAccounts, loyalty, notice: f.n.value.trim(), payments: pays, hours: { from, to }, waNumber: keyPhone(f.wa.value), seasonsOn: f.so.checked, seasonShift: Number(f.sh.value), thanks: th.join('\n') === def ? [] : th, social: { instagram: cleanUrl(f.ig.value), tiktok: cleanUrl(f.tt.value), facebook: cleanUrl(f.fb.value), whatsapp: '' } }));
-      s.close(); toast('تم الحفظ', 'good'); if (S.tab === 'stock') VIEWS.stock(v, true);
+      const wheel = { on: f.wo.checked, prizes: f.wp.value.split(/[,،\s]+/).map(x => Math.round(parseAmount(x) || 0)).filter(x => x > 0).slice(0, 12) };
+      await saveCatalog(c => ({ ...c, about, areas, slots, payAccounts, loyalty, wheel, freeOver: Math.max(0, parseAmount(f.fo.value) || 0), minOrder: Math.max(0, parseAmount(f.mo.value) || 0), pickup: f.pk.checked, iftarOn: f.io.checked, iftarShift: Math.round(parseAmount(f.is.value) || 0), suhoorShift: Math.round(parseAmount(f.ss.value) || 0), notice: f.n.value.trim(), payments: pays, hours: { from, to }, waNumber: keyPhone(f.wa.value), seasonsOn: f.so.checked, seasonShift: Number(f.sh.value), thanks: th.join('\n') === def ? [] : th, social: { instagram: cleanUrl(f.ig.value), tiktok: cleanUrl(f.tt.value), facebook: cleanUrl(f.fb.value), whatsapp: '' } }));
+      audit('إعدادات الصفحة', 'صفحة الزبائن', ''); s.close(); toast('تم الحفظ', 'good'); if (S.tab === 'stock') VIEWS.stock(v, true);
     } catch (x) { toast(errMsg(x), 'bad'); }
   };
 }
@@ -2247,9 +2284,9 @@ const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|youtube\.com
 const ytThumb = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 const promoRef = () => doc(db, 'catalog', 'promo');
 async function savePromo(mut) {
-  const snap = await getDoc(promoRef()), cur = { ads: [], videos: [], recipes: [], ...(snap.data() || {}) };
-  const next = mut({ ads: [...cur.ads], videos: [...cur.videos], recipes: [...(cur.recipes || [])] });
-  await setDoc(promoRef(), { ads: next.ads, videos: next.videos, recipes: next.recipes || [], updatedAt: serverTimestamp() });
+  const snap = await getDoc(promoRef()), cur = { ads: [], videos: [], recipes: [], stories: [], flash: null, ...(snap.data() || {}) };
+  const next = mut({ ads: [...cur.ads], videos: [...cur.videos], recipes: [...(cur.recipes || [])], stories: [...(cur.stories || [])], flash: cur.flash || null });
+  await setDoc(promoRef(), { ads: next.ads, videos: next.videos, recipes: next.recipes || [], stories: next.stories || [], flash: next.flash || null, updatedAt: serverTimestamp() });
   S.promo = next;
 }
 const canPromo = () => can('offers');
@@ -2266,9 +2303,11 @@ VIEWS.promo = (v) => {
     <p class="mute" style="font-size:13px;margin:-6px 0 10px">ارفع الفيديو على يوتيوب (Shorts) وحط الرابط هون. الفيديو بيشتغل جوّا تطبيق المايا.</p>
     <div class="vdgrid">${P.videos.map((x, i) => `<div class="vdcell ${x.on === false ? 'off' : ''}"><img src="${x.yt ? ytThumb(x.yt) : 'logo.png'}" alt=""><b>${esc(x.title || 'فيديو')}</b>
       <span class="adbtns"><button class="icon-btn" data-vup="${i}" ${i ? '' : 'disabled'} aria-label="لقدّام">${ic('up')}</button><button class="icon-btn" data-vtg="${i}" aria-label="إخفاء/إظهار">${ic(x.on === false ? 'eye' : 'check')}</button><button class="icon-btn" data-vdel="${i}" aria-label="حذف">${ic('trash')}</button></span></div>`).join('') || '<div class="empty">ما في فيديوهات بعد</div>'}</div>
-    ${recipesBlock(P)}`;
+    ${recipesBlock(P)}
+    ${promoExtras(P)}`;
   lazyMedia(v);
   v.querySelector('#rcNew').onclick = () => recipeForm(null);
+  bindPromoExtras(v, P);
   v.querySelector('#rcL').onclick = e => { const b = e.target.closest('[data-red]'); if (b) recipeForm((P.recipes || [])[Number(b.dataset.red)]); };
   v.querySelector('#adNew').onclick = () => adForm(null);
   v.querySelector('#vdNew').onclick = videoForm;
@@ -2384,11 +2423,11 @@ async function pushCall(path, body) {
   try { const r = await fetch(pushURL() + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), keepalive: true }); return r.ok ? r.json().catch(() => ({})) : null; } catch (e) { return null; }
 }
 const pushNotify = (type, id) => pushCall('/notify', { type, id });
-async function pushBroadcast(title, body, url) {
+async function pushBroadcast(title, body, url, seg = '') {
   if (!pushReady()) return;
   const token = await idToken(); let cursor = '', sent = 0;
   for (let i = 0; i < 200; i++) {
-    const r = await pushCall('/notify', { type: 'broadcast', token, title, body, url, cursor });
+    const r = await pushCall('/notify', { type: 'broadcast', token, title, body, url, cursor, seg });
     if (!r) break; sent += r.sent || 0; if (!r.cursor) break; cursor = r.cursor;
   }
   if (sent) toast(`انبعت الإشعار لـ ${sent} جهاز`, 'good');
@@ -2489,7 +2528,7 @@ function orderTags(o) {
   const t = [];
   if (o.hasList) t.push('<span class="tag gold">صورة قائمة</span>');
   if (o.gift) t.push('<span class="tag pink">هدية</span>');
-  if (o.feeAuto) t.push(`<span class="tag">${esc(o.area || 'منطقة')}</span>`);
+  if (o.feeAuto && !o.pickup) t.push(`<span class="tag">${esc(o.area || 'منطقة')}</span>`);
   if (o.slot && o.slot !== 'بأقرب وقت') t.push(`<span class="tag">${esc(o.slot)}</span>`);
   if (/تحويل/.test(o.payment || '')) t.push(o.paidOk ? '<span class="tag ok">التحويل وصل</span>' : o.paidClaim ? '<span class="tag warn">إيصال تحويل · تأكّد</span>' : '<span class="tag">تحويل</span>');
   if (o.issue) t.push('<span class="tag red">بلاغ مشكلة</span>');
@@ -2497,6 +2536,13 @@ function orderTags(o) {
   if (pend) t.push('<span class="tag warn">بديل بانتظار الزبون</span>');
   else if (Object.keys(ans).length) t.push('<span class="tag ok">الزبون ردّ عالبديل</span>');
   if (o.usePts) t.push(`<span class="tag gold">نقاط ${num(o.usePts)}</span>`);
+  if (o.pickup) t.push('<span class="tag">استلام من المحل</span>');
+  if (o.forDay && o.forDay !== dayKey()) t.push(`<span class="tag warn">ليوم ${esc(o.forDay.split('-').reverse().slice(0, 2).join('/'))}</span>`);
+  if (o.edited) t.push('<span class="tag warn">عدّله الزبون</span>');
+  if (o.coupon) t.push(`<span class="tag gold">كوبون ${esc(o.coupon.code)}</span>`);
+  if (o.wheel) t.push(`<span class="tag gold">دولاب ${num(o.wheel)}</span>`);
+  if (o.driverName) t.push(`<span class="tag ${o.deliveredAt ? 'ok' : ''}">${o.deliveredAt ? 'وصل' : 'مع'} ${esc(o.driverName)}</span>`);
+  const fl = flagOf(o.phone); if (fl && fl.vip) t.push('<span class="tag gold">VIP</span>'); if (fl && fl.blocked) t.push('<span class="tag red">رقم محظور</span>');
   return t.join('');
 }
 
@@ -2589,15 +2635,18 @@ async function loyaltyOnDone(freshId) {
       const bal = cur ? Math.max(0, Number(cur.pts) || 0) : 0, used = Math.min(bal, Number(o.usePts) || 0);
       const base = adjustedTotal(o) - used * L.val, earned = Math.floor(Math.max(0, base) / Math.max(1, L.per));
       let bonus = 0, rref = null, rs = null;
+      const W = (S.catalog || {}).wheel, wp = W && W.on && o.wheel ? wheelPrizeS(freshId, W) : 0;
       if (!cur && o.ref && L.ref && o.ref !== lc) { rref = doc(db, 'loyalty', o.ref); rs = await tx.get(rref); if (rs.exists()) bonus = Number(L.ref) || 0; else rref = null; }
-      tx.set(lref, { pts: bal - used + earned + bonus, earned: ((cur && cur.earned) || 0) + earned + bonus, used: ((cur && cur.used) || 0) + used, orders: ((cur && cur.orders) || 0) + 1, phoneTail: normPhoneS(o.phone).slice(-4), updatedAt: serverTimestamp(), ...(cur ? {} : { createdAt: serverTimestamp(), ...(bonus ? { refBy: o.ref } : {}) }) }, { merge: true });
+      tx.set(lref, { pts: bal - used + earned + bonus + wp, earned: ((cur && cur.earned) || 0) + earned + bonus + wp, used: ((cur && cur.used) || 0) + used, orders: ((cur && cur.orders) || 0) + 1, phoneTail: normPhoneS(o.phone).slice(-4), updatedAt: serverTimestamp(), ...(cur ? {} : { createdAt: serverTimestamp(), ...(bonus ? { refBy: o.ref } : {}) }) }, { merge: true });
       if (rref && bonus) { const r0 = rs.data(); tx.update(rref, { pts: (Number(r0.pts) || 0) + bonus, earned: (Number(r0.earned) || 0) + bonus, refs: (Number(r0.refs) || 0) + 1, updatedAt: serverTimestamp() }); }
-      tx.update(ref, { ptsDone: true, ptsEarned: earned + bonus, ptsUsed: used, updatedAt: serverTimestamp() });
-      return { earned: earned + bonus, used };
+      tx.update(ref, { ptsDone: true, ptsEarned: earned + bonus + wp, ptsUsed: used, updatedAt: serverTimestamp() });
+      return { earned: earned + bonus + wp, used };
     });
     if (res && (res.earned || res.used)) toast(`نقاط الزبون: +${num(res.earned)}${res.used ? ` · استعمل ${num(res.used)}` : ''}`, 'good');
   } catch (e) { console.warn('loyalty', e); }
 }
+// جائزة الدولاب: نفس حساب صفحة الزبون (من رقم الطلب)
+function wheelPrizeS(id, W) { const P = (W.prizes || []).map(Number).filter(n => n > 0); if (!P.length) return 0; let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return P[h % P.length]; }
 // قيمة خصم النقاط وقت الفاتورة (قراءة وحدة)
 async function ptsDiscount(o) {
   const L = loyCfg(); if (!L || !o.usePts) return 0;
@@ -2673,6 +2722,7 @@ VIEWS.dash = async (v) => {
     <h3 class="dsec">أكتر المناطق طلباً</h3><table class="t"><tbody>${topA.map(([k, n]) => `<tr><td>${esc(k)}</td><td class="n">${n}</td></tr>`).join('') || '<tr><td>—</td></tr>'}</tbody></table>
     <h3 class="dsec">المجهزين</h3><table class="t"><thead><tr><th>المجهز</th><th>طلبات</th><th>متوسط التجهيز</th></tr></thead><tbody>${Object.entries(preps).sort((a, b) => b[1].n - a[1].n).map(([k, p]) => `<tr><td>${esc(k)}</td><td>${p.n}</td><td>${p.c ? Math.round(p.t / p.c / 60000) + ' دقيقة' : '—'}</td></tr>`).join('') || '<tr><td>—</td></tr>'}</tbody></table>
     <button class="btn line full" id="dCsv" style="margin-top:12px">${ic('download')} تصدير Excel للطلبات</button>`;
+  dashExtras(v, rows);
   v.querySelector('#dCsv').onclick = () => {
     const head = ['الرقم', 'التاريخ', 'الحالة', 'الزبون', 'الهاتف', 'المنطقة', 'الأصناف', 'المجموع', 'التوصيل', 'الدفع', 'المجهز', 'التقييم'];
     const lines = rows.map(o => [o.code, o.day, (FSTAT[o.status] || [''])[0], o.name, o.phone, o.area || '', (o.items || []).length, adjustedTotal(o), Number(o.deliveryFee) || 0, o.payment, o.claimedName || '', o.rating || '']);
@@ -2728,6 +2778,344 @@ function recipeForm(r) {
     } catch (x) { q('rcErr').textContent = errMsg(x); btn.disabled = false; }
   };
   q('rcDel')?.addEventListener('click', async () => { if (!(await ask('حذف هالوصفة؟', 'حذف'))) return; try { await savePromo(p => { p.recipes = (p.recipes || []).filter(x => x.id !== r.id); return p; }); deleteDoc(doc(db, 'media', r.id)).catch(() => {}); s.close(); if (S.tab === 'promo') renderTab(true); } catch (x) { toast(errMsg(x), 'bad'); } });
+}
+/* ---------------- تحديث 13: السائقين، الكاش، المخزون، السجل، ملف الزبون، الشكاوى، الطباعة، القفل ---------------- */
+const dayN = () => Math.floor(Date.now() / 864e5);
+const dateToDay = v => v ? Math.floor(new Date(v + 'T12:00:00').getTime() / 864e5) : 0;
+const dayToDate = n => n ? new Date(n * 864e5).toISOString().slice(0, 10) : '';
+
+/* ---- 79 سجل التعديلات ---- */
+function audit(action, target, detail) {
+  try { setDoc(doc(collection(db, 'audit')), { uid: S.user.uid, name: S.profile.name, action: String(action).slice(0, 40), target: String(target || '').slice(0, 120), detail: String(detail || '').slice(0, 300), at: serverTimestamp() }).catch(() => {}); } catch (e) {}
+}
+
+/* ---- 60/85 إحصاءات اليوم (الأكثر طلباً + عدد الطلبات) ---- */
+async function statsOnDone(freshId) {
+  try {
+    const os = await getDoc(doc(db, 'freshOrders', freshId)); if (!os.exists()) return;
+    const o = os.data(), subs = o.subs || {}, ans = o.subAns || {}, items = {};
+    (o.items || []).forEach((it, i) => {
+      const sb = subs[i]; if (sb && (sb.none || ans[i] !== 'ok')) return;
+      const id = sb ? sb.id : it.id, cur = S.cat && S.cat.get(id);
+      items[id] = { q: increment(Number(sb ? sb.qty : it.qty) || 1), n: (sb ? sb.name : it.name).slice(0, 120), u: sb ? sb.unit || '' : it.unit || '', p: Number(sb ? sb.price : it.price) || 0, pid: (cur && cur.pid) || it.pid || '', c: (cur && cur.sec) || it.sec || '', iv: (cur && cur.imgV) || 0, s: (cur && cur.step) || 1 };
+    });
+    await setDoc(doc(db, 'stats', o.day || dayKey()), { orders: increment(1), items, updatedAt: serverTimestamp() }, { merge: true });
+    if (o.coupon && o.coupon.code) updateDoc(doc(db, 'coupons', o.coupon.code), { used: increment(1) }).catch(() => {});
+  } catch (e) { console.warn('stats', e); }
+}
+
+/* ---- 76 كميات المخزون: بتنقص مع الفاتورة ---- */
+async function applyStock(o) {
+  if (!S.cat) startCatalog();
+  await S.cat.ensureAll();
+  const subs = o.subs || {}, ans = o.subAns || {}, rows = [];
+  (o.items || []).forEach((it, i) => {
+    const sb = subs[i]; if (sb && (sb.none || ans[i] !== 'ok')) return;
+    const cur = S.cat.get(sb ? sb.id : it.id); if (!cur || cur.qty == null) return;
+    const q = Math.max(0, Math.round((cur.qty - (Number(sb ? sb.qty : it.qty) || 0)) * 100) / 100);
+    rows.push({ ...cur, qty: q, inStock: q > 0 ? cur.inStock : false });
+  });
+  if (rows.length) await S.cat.apply(rows, [], secWorld);
+  return rows.length;
+}
+async function stockOnDone(freshId) {
+  try {
+    if (can('stock')) { const os = await getDoc(doc(db, 'freshOrders', freshId)); if (!os.exists() || os.data().stockDone) return; await applyStock(os.data()); await updateDoc(doc(db, 'freshOrders', freshId), { stockDone: true, updatedAt: serverTimestamp() }); }
+    else await updateDoc(doc(db, 'freshOrders', freshId), { stockPending: true, updatedAt: serverTimestamp() });
+  } catch (e) { console.warn('stock', e); }
+}
+// تطبيق المخزن بيخلّص الخصم المعلّق لما يكون مفتوح
+let stockBusy = false;
+function watchPendingStock() {
+  if (!can('stock') || S._stockWatch) return;
+  S._stockWatch = true;
+  S.unsubs.push(onSnapshot(query(collection(db, 'freshOrders'), where('stockPending', '==', true)), async s => {
+    if (stockBusy || !s.size) return; stockBusy = true;
+    for (const d of s.docs) { try { await applyStock(d.data()); await updateDoc(d.ref, { stockPending: deleteField(), stockDone: true, updatedAt: serverTimestamp() }); } catch (e) { console.warn('pending stock', e); } }
+    stockBusy = false;
+  }, () => {}));
+}
+
+/* ---- 80 ملف الزبون (VIP / حظر / ملاحظة) ---- */
+function watchFlags() {
+  if (S._flagWatch) return; S._flagWatch = true;
+  S.unsubs.push(onSnapshot(collection(db, 'custFlags'), s => { S.flags = {}; s.docs.forEach(d => S.flags[d.id] = d.data()); if (S.tab === 'fresh') renderTab(true); }, () => {}));
+}
+const flagOf = phone => (S.flags || {})[keyPhone(phone || '')] || null;
+async function customerFile(o) {
+  const ph = keyPhone(o.phone), fl = flagOf(o.phone) || {};
+  const s = sheet(`${sheetHead('ملف الزبون')}<div id="cfB"><div class="spin"></div></div>`);
+  let rows = [];
+  try { rows = rowsOf(await getDocs(query(collection(db, 'freshOrders'), where('phone', '==', o.phone), limit(60)))).sort((a, b) => tsOf(b) - tsOf(a)); } catch (e) {}
+  const done = rows.filter(x => x.status === 'done'), spent = done.reduce((a, x) => a + adjustedTotal(x), 0), rated = done.filter(x => x.rating);
+  s.el.querySelector('#cfB').innerHTML = `<h3 style="margin:0 0 4px">${esc(o.name)} ${fl.vip ? '<span class="tag gold">VIP</span>' : ''}${fl.blocked ? '<span class="tag red">محظور</span>' : ''}</h3><p class="mute ltr" style="text-align:start;margin:0 0 10px">${esc(o.phone)}</p>
+    <div class="tiles t3"><div class="tile"><small>الطلبات</small><b>${rows.length}</b></div><div class="tile"><small>صرف</small><b>${esc(num(spent))}</b></div><div class="tile"><small>التقييم</small><b>${rated.length ? (rated.reduce((a, x) => a + x.rating, 0) / rated.length).toFixed(1) : '—'}</b></div></div>
+    <form id="cfF" style="margin-top:12px"><label class="check"><input type="checkbox" name="v" ${fl.vip ? 'checked' : ''}>زبون VIP (بيطلع بنجمة عند الطلب)</label><label class="check"><input type="checkbox" name="b" ${fl.blocked ? 'checked' : ''}>رقم مزعج / محظور (بيطلع تنبيه أحمر)</label>
+      <label class="f"><span>ملاحظة عن الزبون</span><input class="in" name="n" value="${esc(fl.note || '')}" maxlength="200" placeholder="مثلاً: بيحب اللحم بلا دهن"></label><button class="btn full">${ic('check')} حفظ</button></form>
+    <p class="fsec">آخر الطلبات</p>${rows.slice(0, 12).map(x => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line2)"><b class="ltr">#${esc(x.code || '')}</b><span class="mute" style="flex:1">${esc(x.day || '')} · ${esc((FSTAT[x.status] || [''])[0])}</span><b>${esc(num(adjustedTotal(x)))}</b></div>`).join('') || '<div class="empty">ما في طلبات</div>'}`;
+  s.el.querySelector('#cfF').onsubmit = async e => {
+    e.preventDefault(); const f = e.target;
+    try { await setDoc(doc(db, 'custFlags', ph), { vip: f.v.checked, blocked: f.b.checked, note: f.n.value.trim().slice(0, 200), name: String(o.name || '').slice(0, 80), by: S.profile.name, updatedAt: serverTimestamp() }); audit('ملف زبون', o.phone, `${f.v.checked ? 'VIP ' : ''}${f.b.checked ? 'محظور' : ''}`); s.close(); toast('تم الحفظ', 'good'); } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+}
+
+/* ---- 69/70 تسليم لسائق + صفحة السائق ---- */
+function handoff(o) {
+  const L = (S.settings.driversList || []).filter(d => d.uid !== S.user.uid);
+  const s = sheet(`${sheetHead('سلّم الطلب #' + (o.code || '') + ' لسائق')}<div class="list">${[{ uid: S.user.uid, name: S.profile.name + ' (أنا)' }, ...L].map(d => `<button class="prod pick" data-du="${esc(d.uid)}" data-dn="${esc(d.name.replace(' (أنا)', ''))}"><span class="thumb none">${ic('truck')}</span><span class="pinfo"><b>${esc(d.name)}</b></span></button>`).join('')}</div>${L.length ? '' : '<p class="mute" style="font-size:13px">قائمة السوّاقين بتتحدّث لحالها لما المالك يفتح صفحة «الموظفون».</p>'}`);
+  s.el.onclick = async e => {
+    const b = e.target.closest('[data-du]'); if (!b) return;
+    try { await updateDoc(doc(db, 'freshOrders', o.id), { driverUid: b.dataset.du, driverName: b.dataset.dn, driverOpen: b.dataset.du, outAt: serverTimestamp(), updatedAt: serverTimestamp() }); pushNotify('order', o.id); s.close(); toast(`انسلّم الطلب لـ${b.dataset.dn}`, 'good'); }
+    catch (x) { toast(errMsg(x), 'bad'); }
+  };
+}
+const grandOf = o => Math.max(0, adjustedTotal(o) + (Number(o.deliveryFee) || 0) - ((o.coupon && o.coupon.off) || 0) - (Number(o.ptsUsed) || 0) * ((loyCfg() || {}).val || 0));
+VIEWS.deliv = (v) => {
+  if (S._delivUn) S._delivUn();
+  v.innerHTML = `${seasonBanner()}<div class="page-h"><h2>توصيلاتي</h2></div><div id="dvB"><div class="spin"></div></div><div id="dvT"></div>`;
+  S._delivUn = onSnapshot(query(collection(db, 'freshOrders'), where('driverOpen', '==', S.user.uid)), s => {
+    if (S.tab !== 'deliv') return;
+    const rows = rowsOf(s).sort((a, b) => String(a.area || a.address).localeCompare(String(b.area || b.address), 'ar'));
+    const B = v.querySelector('#dvB'); if (!B) return;
+    B.innerHTML = rows.map(o => `<div class="fcard"><div class="fh"><b class="ltr">#${esc(o.code)}</b>${o.area ? `<span class="tag">${esc(o.area)}</span>` : ''}${o.nearAt ? '<span class="tag ok">بلّغت إنك قرّبت</span>' : ''}</div>
+      <div class="fcust"><b>${esc(o.gift ? o.gift.name + ' (هدية)' : o.name)}</b> · <span dir="ltr">${esc(o.gift && o.gift.phone ? o.gift.phone : o.phone)}</span></div><div class="mute" style="font-size:14px">${esc(o.address || '')}</div>
+      <div class="ffoot"><span class="mute">${esc(o.payment || '')}</span><b class="famt">${esc(money(grandOf(o)))}</b></div>
+      <div class="cact">${contactButtons(o.gift && o.gift.phone ? o.gift.phone : o.phone, o.name)}${o.loc ? `<a class="btn sm line" href="${esc(mapLink(o))}" target="_blank" rel="noopener">${ic('pin')} الموقع</a>` : ''}<button class="btn sm line" data-near="${esc(o.id)}">${ic('bell')} قرّبت</button><button class="btn sm" data-dlv="${esc(o.id)}">${ic('check')} تم التسليم</button></div></div>`).join('') || '<div class="empty">ما في طلبات معك هلق</div>';
+    B.onclick = e => {
+      const n = e.target.closest('[data-near]'), d = e.target.closest('[data-dlv]'), o = rows.find(x => x.id === (n || d || {}).dataset?.near || x.id === (n || d || {}).dataset?.dlv);
+      if (n && o) updateDoc(doc(db, 'freshOrders', o.id), { nearAt: serverTimestamp(), updatedAt: serverTimestamp() }).then(() => { pushNotify('order', o.id); toast('بلّغنا الزبون إنك قرّبت', 'good'); }).catch(x => toast(errMsg(x), 'bad'));
+      if (d && o) deliverSheet(o);
+    };
+  }, e => { const B = v.querySelector('#dvB'); if (B) B.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
+  getDocs(query(collection(db, 'freshOrders'), where('cashBy', '==', S.user.uid), where('day', '==', dayKey()))).then(s => {
+    const r = rowsOf(s), sum = r.reduce((a, o) => a + (Number(o.cashIn) || 0), 0), T = v.querySelector('#dvT');
+    if (T) T.innerHTML = `<div class="card" style="margin-top:12px"><b>اليوم: ${r.length} توصيلة</b><div class="mute">الكاش معك: <b style="color:var(--ink)">${esc(money(sum))}</b></div></div>`;
+  }).catch(() => {});
+};
+function deliverSheet(o) {
+  let img = null; const cash = /نقد|كاش/.test(o.payment || '') || !/تحويل|بطاقة/.test(o.payment || '');
+  const s = sheet(`${sheetHead('تسليم الطلب #' + (o.code || ''))}<button type="button" class="adpick" id="dlI">${ic('camera')}<span>صورة الطلب عند الباب (اختياري)</span></button>
+    <form id="dlF"><label class="f"><span>المبلغ اللي استلمته كاش</span><input class="in ltr" name="c" inputmode="numeric" value="${cash ? esc(String(grandOf(o))) : '0'}"></label><button class="btn full">${ic('check')} تم التسليم</button></form>`);
+  s.el.querySelector('#dlI').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.capture = 'environment'; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; img = await drawImage(f, 1000, 1000, 330000, false); s.el.querySelector('#dlI').innerHTML = `<img src="${img}" alt="">`; }; inp.click(); };
+  s.el.querySelector('#dlF').onsubmit = async e => {
+    e.preventDefault(); const c = parseAmount(e.target.c.value) || 0;
+    try {
+      const b = writeBatch(db), r = doc(db, 'freshOrders', o.id);
+      if (img) b.set(doc(collection(db, 'freshOrders', o.id, 'msgs')), { from: 'staff', uid: S.user.uid, name: S.profile.name, text: 'وصل طلبك ✓ شكراً لثقتك بالمايا', kind: 'delivered', img, at: serverTimestamp() });
+      b.update(r, { deliveredAt: serverTimestamp(), driverOpen: deleteField(), cashIn: c, cashBy: S.user.uid, updatedAt: serverTimestamp(), ...(img ? { lastMsgAt: serverTimestamp(), lastMsgFrom: 'staff', lastMsgKind: 'delivered' } : {}) });
+      await b.commit(); pushNotify(img ? 'msg' : 'order', o.id); s.close(); toast('تم التسليم ✓', 'good');
+    } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+}
+// قائمة السوّاقين (بيحدّثها المالك لحاله)
+function syncDrivers(users) {
+  if (!isOwner() || !users) return;
+  const list = Object.values(users).filter(u => u.active && !u.deleted && ['driver', 'admin', 'stock', 'owner'].includes(u.role)).map(u => ({ uid: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  if (JSON.stringify(list) !== JSON.stringify(S.settings.driversList || [])) setDoc(doc(db, 'meta', 'settings'), { driversList: list }, { merge: true }).catch(() => {});
+}
+
+/* ---- 84 طباعة فاتورة حرارية 80 ملم ---- */
+function printOrder(o) {
+  const subs = o.subs || {}, ans = o.subAns || {}, fee = Number(o.deliveryFee) || 0, off = (o.coupon && o.coupon.off) || 0;
+  const rows = (o.items || []).map((it, i) => subs[i] ? (subs[i].none || ans[i] !== 'ok' ? '' : `<tr><td>${esc(subs[i].name)}</td><td>${esc(num(subs[i].qty))}</td><td>${esc(num(subs[i].qty * subs[i].price))}</td></tr>`) : `<tr><td>${esc(it.name)}${it.opt ? '<br><small>' + esc(it.opt) + '</small>' : ''}</td><td>${esc(num(it.qty))}</td><td>${esc(num(it.total))}</td></tr>`).join('');
+  const w = window.open('', '_blank'); if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', 'bad');
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>#${esc(o.code)}</title><style>@page{size:80mm auto;margin:3mm}body{width:74mm;margin:0;font-family:Tahoma,Arial,sans-serif;font-size:12px;color:#000}h1{font-size:16px;text-align:center;margin:4px 0}p{margin:2px 0}table{width:100%;border-collapse:collapse}td{padding:3px 0;border-bottom:1px dashed #999;vertical-align:top}td:nth-child(2),td:nth-child(3){text-align:left;white-space:nowrap;padding-right:4px}.t td{border:0;font-weight:bold}.c{text-align:center}</style></head><body>
+    <h1>AL-MAYA Hyper Market</h1><p class="c">طلب #${esc(o.code)} · ${esc(o.day || '')}</p><p>الزبون: ${esc(o.name)} · <span dir="ltr">${esc(o.phone)}</span></p><p>${o.pickup ? 'استلام من المحل' : 'العنوان: ' + esc(o.address || '')}${o.area ? ' · ' + esc(o.area) : ''}</p>${o.gift ? `<p>هدية لـ${esc(o.gift.name)}: «${esc(o.gift.msg || '')}»</p>` : ''}${o.note ? `<p>ملاحظة: ${esc(o.note)}</p>` : ''}
+    <table>${rows}</table><table class="t"><tr><td>المجموع</td><td>${esc(num(adjustedTotal(o)))}</td></tr>${fee ? `<tr><td>التوصيل</td><td>${esc(num(fee))}</td></tr>` : ''}${off ? `<tr><td>خصم</td><td>-${esc(num(off))}</td></tr>` : ''}<tr><td>الإجمالي</td><td>${esc(num(adjustedTotal(o) + fee - off))}</td></tr></table>
+    <p class="c">${esc(o.payment || '')}</p><p class="c">شكراً لاختياركم المايا</p><p class="c" style="font-size:10px">Powered by ALBARO</p><script>setTimeout(()=>{print();},300)<\/script></body></html>`);
+  w.document.close();
+}
+
+/* ---- 78 تغيير أسعار قسم بنسبة ---- */
+function bulkPrice(v) {
+  const s = sheet(`${sheetHead('تغيير أسعار قسم بنسبة')}<form id="bpF">
+    <label class="f"><span>القسم</span><select class="in" name="c"><option value="">كل الأصناف</option>${SECS().map(x => `<option value="${esc(x.k)}">${esc(x.n)}</option>`).join('')}</select></label>
+    <div class="grid2"><label class="f"><span>النسبة % (سالب للتنزيل)</span><input class="in ltr" name="p" inputmode="decimal" placeholder="مثلاً 10 أو -5"></label><label class="f"><span>تقريب لأقرب</span><select class="in" name="r"><option value="250">250</option><option value="500">500</option><option value="1000">1000</option><option value="50">50</option></select></label></div>
+    <label class="check"><input type="checkbox" name="o">غيّر أسعار العروض كمان</label><p class="mute" id="bpP"></p><button class="btn full">${ic('check')} طبّق</button></form>`);
+  const f = s.el.querySelector('#bpF');
+  const calc = () => { const p = parseFloat(latin(f.p.value).replace(',', '.')), r = Number(f.r.value) || 250; const L = S.cat.list(it => !f.c.value || it.sec === f.c.value); const rnd = x => Math.max(r, Math.round(x / r) * r); return { p, L, rows: isFinite(p) && p ? L.map(it => ({ ...it, price: rnd(it.price * (1 + p / 100)), offerPrice: f.o.checked && it.offerPrice ? rnd(it.offerPrice * (1 + p / 100)) : it.offerPrice })).map(it => ({ ...it, offer: it.offer && it.offerPrice < it.price, offerPrice: it.offerPrice < it.price ? it.offerPrice : 0 })) : [] }; };
+  f.oninput = () => { const c = calc(); s.el.querySelector('#bpP').textContent = c.rows.length ? `رح يتغيّر سعر ${c.rows.length} صنف. مثال: ${c.L[0].name}: ${num(c.L[0].price)} ← ${num(c.rows[0].price)}` : ''; };
+  f.onsubmit = async e => {
+    e.preventDefault(); const c = calc(); if (!c.rows.length) return toast('اكتب النسبة', 'bad');
+    if (!(await ask(`تغيير سعر ${c.rows.length} صنف بنسبة ${c.p}%؟`, 'طبّق'))) return;
+    try { for (let i = 0; i < c.rows.length; i += 1500) await S.cat.apply(c.rows.slice(i, i + 1500), [], secWorld); audit('تغيير أسعار بنسبة', f.c.value ? secName(f.c.value) : 'كل الأصناف', `${c.p}% · ${c.rows.length} صنف`); s.close(); toast('تم تغيير الأسعار', 'good'); VIEWS.stock(v, true); } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+}
+
+/* ---- 64 «ذبح اليوم» بكبسة ---- */
+function slaughterToday(v) {
+  pickItem('اختار اللحوم اللي انذبحت اليوم', async ids => {
+    if (!ids || !ids.length) return;
+    const rows = ids.map(id => S.cat.get(id)).filter(Boolean).map(it => ({ ...it, slaughter: dayN() }));
+    try { await S.cat.apply(rows, [], secWorld); audit('ذبح اليوم', `${rows.length} صنف`, ''); toast(`تعلّم ${rows.length} صنف «ذبح اليوم»`, 'good'); VIEWS.stock(v, true); } catch (x) { toast(errMsg(x), 'bad'); }
+  }, S.cat.list(it => it.slaughter === dayN()).map(it => it.id));
+}
+
+/* ---- 46 طلبات الزبائن لأصناف مش موجودة ---- */
+async function requestsSheet() {
+  const s = sheet(`${sheetHead('أصناف طلبها الزبائن')}<div id="rqL"><div class="spin"></div></div>`);
+  const draw = async () => {
+    let rows = []; try { rows = rowsOf(await getDocs(query(collection(db, 'requests'), orderBy('at', 'desc'), limit(100)))); } catch (e) { s.el.querySelector('#rqL').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
+    s.el.querySelector('#rqL').innerHTML = rows.map(r => `<div class="prod ${r.status === 'done' ? 'out' : ''}"><span class="pinfo"><b>${esc(r.name)}</b><span class="mute" style="font-size:13px">${esc(r.note || '')}${r.phone ? ` · <span dir="ltr">${esc(r.phone)}</span>` : ''} · ${esc(fmtDate(toDate(r.at)))}</span></span>${r.status === 'done' ? '<span class="tag ok">تم</span>' : `<button class="btn sm line" data-rq="${esc(r.id)}">تم</button>`}${r.phone ? `<a class="icon-btn" href="${esc(waLink(r.phone, `مرحباً، معك ${SHOP}. الصنف اللي طلبته «${r.name}» صار متوفر 🎉`))}" target="_blank" rel="noopener">${ic('wa')}</a>` : ''}</div>`).join('') || '<div class="empty">ما في طلبات</div>';
+  };
+  s.el.onclick = async e => { const b = e.target.closest('[data-rq]'); if (!b) return; try { await updateDoc(doc(db, 'requests', b.dataset.rq), { status: 'done', by: S.profile.name }); draw(); } catch (x) { toast(errMsg(x), 'bad'); } };
+  draw();
+}
+
+/* ---- 81 الشكاوى + تعويض بنقاط ---- */
+function resolveIssue(o, after) {
+  const L = loyCfg();
+  const s = sheet(`${sheetHead('حل بلاغ #' + (o.code || ''))}<form id="isF"><label class="f"><span>شو عملتوا؟ (بيشوفها الزبون)</span><input class="in" name="n" maxlength="200" placeholder="مثلاً: بدّلنا الطماطة، واعتذار منك"></label>
+    ${L && (o.lc || o.phone) ? `<label class="f"><span>تعويض بنقاط (اختياري)</span><input class="in ltr" name="p" inputmode="numeric" placeholder="مثلاً 50"></label>` : ''}<button class="btn full">${ic('check')} البلاغ انحل</button></form>`);
+  s.el.querySelector('#isF').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, pts = f.p ? Math.max(0, Math.round(parseAmount(f.p.value) || 0)) : 0;
+    try {
+      if (pts) { const lc = o.lc || await lcodeS(o.phone); await setDoc(doc(db, 'loyalty', lc), { pts: increment(pts), earned: increment(pts), updatedAt: serverTimestamp() }, { merge: true }); }
+      await updateDoc(doc(db, 'freshOrders', o.id), { issueState: 'done', issueNote: f.n.value.trim().slice(0, 200), compPts: pts, updatedAt: serverTimestamp() });
+      pushNotify('order', o.id); audit('حل بلاغ', '#' + o.code, f.n.value.trim() + (pts ? ` · تعويض ${pts} نقطة` : '')); s.close(); toast('تم', 'good'); after && after();
+    } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+}
+
+/* ---- 83 ردود جاهزة بيعدّلها المالك ---- */
+const DEFAULT_QUICK = ['طلبك قيد التجهيز الآن', 'السوّاق في الطريق إليك', 'أحد الأصناف غير متوفر، هل نستبدله بصنف مشابه؟', 'شكراً لك، طلبك جاهز'];
+const quickReplies = () => (S.settings.quickReplies && S.settings.quickReplies.length ? S.settings.quickReplies : DEFAULT_QUICK);
+function editQuick() {
+  const s = sheet(`${sheetHead('الردود الجاهزة')}<form id="qrF"><label class="f"><span>كل رد بسطر</span><textarea class="in" name="t" rows="7">${esc(quickReplies().join('\n'))}</textarea></label><button class="btn full">${ic('check')} حفظ</button></form>`);
+  s.el.querySelector('#qrF').onsubmit = async e => { e.preventDefault(); const L = e.target.t.value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 12).map(x => x.slice(0, 120)); try { await setDoc(doc(db, 'meta', 'settings'), { quickReplies: L }, { merge: true }); s.close(); toast('تم الحفظ', 'good'); } catch (x) { toast(errMsg(x), 'bad'); } };
+}
+
+/* ---- 86/87 قفل برمز PIN + خروج تلقائي ---- */
+const PIN_KEY = 'almaya-pin', IDLE_KEY = 'almaya-idle', ACT_KEY = 'almaya-active';
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('almaya-pin:' + t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+let lockShown = false, hiddenAt = 0;
+function showLock() {
+  if (lockShown || !localStorage.getItem(PIN_KEY) || !S.user) return; lockShown = true;
+  const box = document.createElement('div'); box.className = 'pinlock';
+  box.innerHTML = `<img src="mark.png" alt=""><h2>أدخل رمز القفل</h2><input class="in ltr" id="pinIn" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><p class="err" id="pinE"></p><button class="btn" id="pinGo">فتح</button><button class="btn line" id="pinOut" style="margin-top:8px">نسيت الرمز؟ تسجيل خروج</button>`;
+  document.body.appendChild(box); setTimeout(() => box.querySelector('#pinIn').focus(), 100);
+  const go = async () => { if ((await sha(box.querySelector('#pinIn').value)) === localStorage.getItem(PIN_KEY)) { box.remove(); lockShown = false; touchActive(); } else { box.querySelector('#pinE').textContent = 'الرمز غلط'; box.querySelector('#pinIn').value = ''; } };
+  box.querySelector('#pinGo').onclick = go; box.querySelector('#pinIn').onkeydown = e => { if (e.key === 'Enter') go(); };
+  box.querySelector('#pinOut').onclick = () => { localStorage.removeItem(PIN_KEY); box.remove(); lockShown = false; logout(); };
+}
+const touchActive = () => { try { localStorage.setItem(ACT_KEY, String(Date.now())); } catch (e) {} };
+function checkIdle() {
+  const h = Number(localStorage.getItem(IDLE_KEY)) || 0, last = Number(localStorage.getItem(ACT_KEY)) || Date.now();
+  if (h && S.user && Date.now() - last > h * 36e5) { toast('انسجّل خروجك لأن التطبيق انترك فترة طويلة'); logout(); return true; }
+  return false;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); touchActive(); } else if (S.user) { if (checkIdle()) return; if (hiddenAt && Date.now() - hiddenAt > 60000) showLock(); } });
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (!touchActive._t || Date.now() - touchActive._t > 30000) { touchActive._t = Date.now(); touchActive(); } }, { passive: true }));
+const lockCard = () => `<div class="card"><b>${ic('lock')} أمان هالتلفون</b>
+  <div class="row" style="margin-top:10px;align-items:center"><span style="flex:1">${localStorage.getItem(PIN_KEY) ? 'قفل برمز مفعّل' : 'قفل التطبيق برمز PIN'}</span><button class="btn sm ${localStorage.getItem(PIN_KEY) ? 'line' : ''}" id="pinSet" style="flex:none">${localStorage.getItem(PIN_KEY) ? 'إلغاء القفل' : 'فعّل'}</button></div>
+  <label class="f" style="margin-top:10px"><span>خروج تلقائي إذا ما انستعمل التطبيق</span><select class="in" id="idleSel">${[[0, 'أبداً'], [4, '4 ساعات'], [8, '8 ساعات'], [12, '12 ساعة'], [24, 'يوم']].map(([k, l]) => `<option value="${k}" ${Number(localStorage.getItem(IDLE_KEY) || 0) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  ${isOwner() ? `<button class="btn sm line" id="qrEd" style="margin-top:6px">${ic('chat')} تعديل الردود الجاهزة للمحادثة</button>` : ''}</div>`;
+function bindLockCard(v) {
+  v.querySelector('#pinSet')?.addEventListener('click', async () => {
+    if (localStorage.getItem(PIN_KEY)) { localStorage.removeItem(PIN_KEY); toast('لغيت القفل'); return renderTab(true); }
+    const s = sheet(`${sheetHead('رمز القفل')}<form id="pnF"><label class="f"><span>رمز من 4 لـ6 أرقام</span><input class="in ltr" name="a" type="password" inputmode="numeric" maxlength="6"></label><label class="f"><span>أعد الرمز</span><input class="in ltr" name="b" type="password" inputmode="numeric" maxlength="6"></label><button class="btn full">حفظ</button></form>`);
+    s.el.querySelector('#pnF').onsubmit = async e => { e.preventDefault(); const a = latin(e.target.a.value), b = latin(e.target.b.value); if (!/^\d{4,6}$/.test(a)) return toast('الرمز لازم يكون 4 لـ6 أرقام', 'bad'); if (a !== b) return toast('الرمزين مش متل بعض', 'bad'); localStorage.setItem(PIN_KEY, await sha(a)); s.close(); toast('تفعّل القفل ✓', 'good'); renderTab(true); };
+  });
+  v.querySelector('#idleSel')?.addEventListener('change', e => { localStorage.setItem(IDLE_KEY, e.target.value); touchActive(); toast('تم'); });
+  v.querySelector('#qrEd')?.addEventListener('click', editQuick);
+}
+
+/* ---- 88 شريط التحديث + 89 سجل الأعطال ---- */
+if ('serviceWorker' in navigator) {
+  let had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } if (document.querySelector('.updbar')) return; const b = document.createElement('button'); b.className = 'updbar'; b.innerHTML = `${ic('star')} في نسخة جديدة من التطبيق · اكبس لتحدّث`; b.onclick = () => location.reload(); document.body.appendChild(b); });
+  setInterval(() => navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}), 30 * 6e4);
+}
+let errN = 0;
+function logErr(msg, src) { if (errN++ >= 5 || location.hostname === 'localhost') return; setDoc(doc(collection(db, 'errors')), { msg: String(msg || '').slice(0, 300), src: String(src || '').slice(0, 200), page: 'staff', uid: (S.user && S.user.uid) || '', ua: navigator.userAgent.slice(0, 160), at: serverTimestamp() }).catch(() => {}); }
+window.addEventListener('error', e => logErr(e.message, `${e.filename || ''}:${e.lineno || ''}`));
+window.addEventListener('unhandledrejection', e => logErr(e.reason && (e.reason.message || e.reason), 'promise'));
+
+/* ---- 54/55/56/61 ستوريات، عرض الساعة، كوبونات، إشعار لفئة (بصفحة الإعلانات) ---- */
+function promoExtras(P) {
+  const st = (P.stories || []).filter(x => Date.now() - (Number(x.at) || 0) < 864e5), F = P.flash;
+  return `${secH('ستوريات (بتختفي بعد 24 ساعة)', `<button class="btn sm" id="stNew">${ic('plus')} ستوري</button>`)}
+    <div class="vdgrid">${st.map(x => `<div class="vdcell"><span class="adthumb" data-media="${esc(x.id)}" data-v="${esc(x.imgV)}" style="width:100%;height:120px"><span class="spin"></span></span><b>${esc(x.title || 'ستوري')}</b><span class="adbtns"><button class="icon-btn" data-stdel="${esc(x.id)}">${ic('trash')}</button></span></div>`).join('') || '<div class="empty">ما في ستوريات اليوم</div>'}</div>
+    ${secH('عرض الساعة (مع عدّاد)', `<button class="btn sm" id="flNew">${ic('plus')} ${F && F.until > Date.now() ? 'تعديل' : 'عرض جديد'}</button>`)}
+    <p class="mute" style="font-size:13px;margin:-6px 0 10px">${F && F.until > Date.now() && F.on !== false ? `شغّال: «${esc(F.title)}» لغاية ${esc(new Date(F.until).toLocaleString('ar-IQ-u-nu-latn', { timeStyle: 'short', dateStyle: 'short' }))} · ${(F.items || []).length} صنف` : 'ما في عرض ساعة شغّال. حط أسعار العرض على الأصناف من «المخزون»، وبعدين اختارها هون.'}</p>
+    ${secH('كوبونات الخصم', `<button class="btn sm" id="cpNew">${ic('plus')} كوبون</button>`)}<div class="list" id="cpL"><div class="spin"></div></div>
+    ${secH('إشعار لفئة من الزبائن', '')}<form id="sgF" class="card"><label class="f"><span>لمين؟</span><select class="in" name="g"><option value="">كل الزبائن</option>${SECS().map(x => `<option value="${esc(x.k)}">اللي بيشتروا ${esc(x.n)}</option>`).join('')}</select></label><label class="f"><span>العنوان</span><input class="in" name="t" maxlength="60" placeholder="مثلاً: لحم غنم طازة اليوم"></label><label class="f"><span>النص</span><input class="in" name="b" maxlength="140" placeholder="مثلاً: خصم 15% لغاية المسا"></label><button class="btn full">${ic('send')} ابعت الإشعار</button></form>`;
+}
+function bindPromoExtras(v, P) {
+  lazyMedia(v);
+  v.querySelector('#stNew').onclick = () => storyForm();
+  v.querySelector('#flNew').onclick = () => flashForm(P.flash);
+  v.querySelector('#cpNew').onclick = () => couponForm();
+  v.querySelectorAll('[data-stdel]').forEach(b => b.onclick = async () => { if (!(await ask('حذف هالستوري؟', 'حذف'))) return; await savePromo(p => { p.stories = (p.stories || []).filter(x => x.id !== b.dataset.stdel); return p; }); deleteDoc(doc(db, 'media', b.dataset.stdel)).catch(() => {}); renderTab(true); });
+  v.querySelector('#sgF').onsubmit = async e => { e.preventDefault(); const f = e.target; if (!f.t.value.trim()) return toast('اكتب العنوان', 'bad'); if (!pushReady()) return toast('لازم تربط Cloudflare أول (حسابي ← الإشعارات)', 'bad'); await pushBroadcast(f.t.value.trim(), f.b.value.trim(), 'fresh.html', f.g.value); audit('إشعار لفئة', f.g.value || 'الكل', f.t.value.trim()); f.reset(); };
+  getDocs(collection(db, 'coupons')).then(s => { const L = v.querySelector('#cpL'); if (!L) return; L.innerHTML = rowsOf(s).map(c => `<div class="prod ${c.on === false ? 'out' : ''}"><span class="pinfo"><b class="ltr" style="text-align:start">${esc(c.id)}</b><span class="mute" style="font-size:13px">${c.type === 'amt' ? esc(num(c.v)) + ' د.ع' : esc(c.v) + '%'}${c.min ? ' · فوق ' + esc(num(c.min)) : ''}${c.until ? ' · لغاية ' + esc(c.until) : ''} · استُعمل ${c.used || 0}${c.max ? '/' + c.max : ''}</span></span><button class="icon-btn" data-cpt="${esc(c.id)}" data-on="${c.on === false ? 1 : 0}">${ic(c.on === false ? 'eye' : 'check')}</button></div>`).join('') || '<div class="empty">ما في كوبونات</div>'; L.onclick = async e => { const b = e.target.closest('[data-cpt]'); if (!b) return; await updateDoc(doc(db, 'coupons', b.dataset.cpt), { on: b.dataset.on === '1' }); renderTab(true); }; }).catch(() => {});
+}
+function storyForm() {
+  let img = null;
+  const s = sheet(`${sheetHead('ستوري جديدة')}<button type="button" class="adpick tall" id="sfI">${ic('image')}<span>صورة بالطول</span></button><input type="file" id="sfF" class="hide" accept="image/*">
+    <form id="sfX"><label class="f"><span>عنوان قصير</span><input class="in" name="t" maxlength="30" placeholder="مثلاً: لحم طازة اليوم"></label><label class="f"><span>زر «شوف العرض» يروح على (اختياري)</span><select class="in" name="l"><option value="">بلا زر</option><option value="#d=all">كل العروض</option><option value="#w=fresh">فريش</option><option value="#w=hall">الصالة</option></select></label><button class="btn full">${ic('check')} نشر الستوري</button></form>`);
+  s.el.querySelector('#sfI').onclick = () => s.el.querySelector('#sfF').click();
+  s.el.querySelector('#sfF').onchange = async () => { const f = s.el.querySelector('#sfF').files[0]; if (!f) return; img = await drawImage(f, 720, 1280, 600000, true); s.el.querySelector('#sfI').innerHTML = `<img src="${img}" alt="">`; };
+  s.el.querySelector('#sfX').onsubmit = async e => {
+    e.preventDefault(); if (!img) return toast('اختار صورة', 'bad');
+    const id = 'st' + Date.now().toString(36), ver = Date.now();
+    try { await setDoc(doc(db, 'media', id), { img, v: ver }); MEDIA_CACHE[id + ':' + ver] = img; await savePromo(p => { p.stories = [{ id, imgV: ver, title: e.target.t.value.trim(), link: e.target.l.value, at: Date.now() }, ...(p.stories || []).filter(x => Date.now() - (Number(x.at) || 0) < 864e5)].slice(0, 15); return p; }); s.close(); toast('انتشرت الستوري', 'good'); renderTab(true); } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+}
+function flashForm(F) {
+  F = F && F.until > Date.now() ? F : { title: 'عرض الساعة', items: [], on: true };
+  let items = [...(F.items || [])];
+  const s = sheet(`${sheetHead('عرض الساعة')}<form id="ffF"><label class="f"><span>العنوان</span><input class="in" name="t" maxlength="40" value="${esc(F.title || '')}"></label>
+    <label class="f"><span>كم ساعة؟</span><select class="in" name="h">${[1, 2, 3, 6, 12, 24].map(h => `<option value="${h}">${h} ساعة</option>`).join('')}</select></label>
+    <p class="fsec">الأصناف (لازم يكون عليها سعر عرض)</p><div class="chips" id="ffIt"></div><button type="button" class="btn sm line" id="ffAdd" style="margin:8px 0 12px">${ic('plus')} اختار أصناف</button>
+    <label class="check"><input type="checkbox" name="n">ابعت إشعار للزبائن</label><button class="btn full">${ic('check')} شغّل العرض</button>${F.until ? `<button type="button" class="btn line full" id="ffStop" style="margin-top:8px;color:var(--red)">وقّف العرض</button>` : ''}</form>`);
+  const draw = () => { s.el.querySelector('#ffIt').innerHTML = items.map(id => { const it = S.cat && S.cat.get(id); return `<span class="chip">${esc(it ? it.name : '…')}${it && !it.offer ? ' ⚠' : ''}</span>`; }).join('') || '<span class="mute">ما في أصناف</span>'; };
+  if (!S.cat) startCatalog(); S.cat.ensureAll().then(draw); draw();
+  s.el.querySelector('#ffAdd').onclick = () => pickItem('أصناف عرض الساعة', ids => { items = ids; draw(); }, items);
+  s.el.querySelector('#ffF').onsubmit = async e => {
+    e.preventDefault(); if (!items.length) return toast('اختار أصناف', 'bad');
+    const f = e.target, until = Date.now() + Number(f.h.value) * 36e5, next = { title: f.t.value.trim() || 'عرض الساعة', until, items, ip: Object.fromEntries(items.map(id => [id, (S.cat.get(id) || {}).pid]).filter(x => x[1])), on: true };
+    try { await savePromo(p => { p.flash = next; return p; }); if (f.n.checked) pushBroadcast(`⏰ ${next.title}`, `لغاية ${f.h.value} ساعة بس`, 'fresh.html'); audit('عرض الساعة', next.title, `${items.length} صنف · ${f.h.value} ساعة`); s.close(); toast('اشتغل العرض', 'good'); renderTab(true); } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+  s.el.querySelector('#ffStop')?.addEventListener('click', async () => { await savePromo(p => { p.flash = null; return p; }); s.close(); renderTab(true); });
+}
+function couponForm() {
+  const s = sheet(`${sheetHead('كوبون خصم')}<form id="cfX"><label class="f"><span>الكود (أحرف إنكليزي وأرقام)</span><input class="in ltr" name="c" maxlength="20" placeholder="MAYA10" style="text-transform:uppercase"></label>
+    <div class="grid2"><label class="f"><span>النوع</span><select class="in" name="t"><option value="pct">نسبة %</option><option value="amt">مبلغ ثابت</option></select></label><label class="f"><span>القيمة</span><input class="in ltr" name="v" inputmode="numeric" placeholder="10"></label></div>
+    <div class="grid2"><label class="f"><span>لطلب فوق (اختياري)</span><input class="in ltr" name="m" inputmode="numeric"></label><label class="f"><span>لغاية (اختياري)</span><input class="in" type="date" name="u"></label></div>
+    <label class="f"><span>أقصى عدد مرات (اختياري)</span><input class="in ltr" name="x" inputmode="numeric"></label><button class="btn full">${ic('check')} حفظ</button></form>`);
+  s.el.querySelector('#cfX').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, code = f.c.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), v = parseAmount(f.v.value);
+    if (code.length < 3) return toast('الكود لازم يكون 3 أحرف على الأقل', 'bad'); if (!(v > 0) || (f.t.value === 'pct' && v > 90)) return toast('القيمة مش صحيحة', 'bad');
+    try { await setDoc(doc(db, 'coupons', code), { type: f.t.value, v, min: parseAmount(f.m.value) || 0, until: f.u.value || '', max: Math.round(parseAmount(f.x.value) || 0), used: 0, on: true, by: S.profile.name, at: serverTimestamp() }); audit('كوبون', code, `${v}${f.t.value === 'pct' ? '%' : ''}`); s.close(); toast('انحفظ الكوبون', 'good'); renderTab(true); } catch (x) { toast(errMsg(x), 'bad'); }
+  };
+}
+
+/* ---- لوحة المايا: كاش السائقين، الشكاوى، السجل، الأعطال، لوحة الشرف، نسب الرضا ---- */
+async function dashExtras(v, rows) {
+  const box = document.createElement('div'); box.id = 'dX'; v.querySelector('#dBody').appendChild(box);
+  const ms = t => t && t.toMillis ? t.toMillis() : 0;
+  const drivers = {}; rows.filter(o => o.cashBy).forEach(o => { const k = o.cashBy, d = drivers[k] || (drivers[k] = { name: o.driverName || '—', n: 0, cash: 0, r: 0, rc: 0 }); d.n++; d.cash += Number(o.cashIn) || 0; if (o.driverRating) { d.r += o.driverRating; d.rc++; } });
+  const preps = {}; rows.filter(o => o.status === 'done' && o.claimedName).forEach(o => { const p = preps[o.claimedName] || (preps[o.claimedName] = { n: 0, r: 0, rc: 0 }); p.n++; if (o.rating) { p.r += o.rating; p.rc++; } });
+  const star = Object.entries(preps).sort((a, b) => (b[1].n + (b[1].rc ? b[1].r / b[1].rc : 0)) - (a[1].n + (a[1].rc ? a[1].r / a[1].rc : 0)))[0];
+  let settled = {}; if (S.dashRange === 1) { try { const s = await getDocs(query(collection(db, 'cash'), where('day', '==', dayKey()))); s.docs.forEach(d => settled[d.data().uid] = d.data()); } catch (e) {} }
+  box.innerHTML = `${star ? `<div class="honor">${ic('star')}<span><small>لوحة الشرف · ${S.dashRange === 1 ? 'اليوم' : S.dashRange + ' يوم'}</small><b>${esc(star[0])}</b><small>${star[1].n} طلب${star[1].rc ? ' · ★ ' + (star[1].r / star[1].rc).toFixed(1) : ''}</small></span></div>` : ''}
+    ${Object.keys(drivers).length ? `<h3 class="dsec">كاش السائقين</h3><table class="t"><thead><tr><th>السائق</th><th>توصيلات</th><th>الكاش</th><th>تقييم</th><th></th></tr></thead><tbody>${Object.entries(drivers).map(([uid, d]) => `<tr><td>${esc(d.name)}</td><td>${d.n}</td><td class="n">${esc(num(d.cash))}</td><td>${d.rc ? '★ ' + (d.r / d.rc).toFixed(1) : '—'}</td><td>${S.dashRange === 1 && isOwner() ? (settled[uid] ? '<span class="tag ok">استلمت</span>' : `<button class="btn sm line" data-cash="${esc(uid)}" data-amt="${d.cash}" data-nm="${esc(d.name)}">استلمت</button>`) : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+    <h3 class="dsec">الشكاوى</h3><div id="dIss"><div class="spin"></div></div>
+    ${can('stock') ? `<h3 class="dsec">صلاحية قربت تخلص (7 أيام)</h3><div id="dExp"></div>` : ''}
+    ${isOwner() || S.profile.role === 'admin' ? `<h3 class="dsec">سجل التعديلات</h3><div id="dAud"><div class="spin"></div></div>` : ''}
+    ${isOwner() ? `<h3 class="dsec">سجل الأعطال</h3><div id="dErr"></div>` : ''}`;
+  box.onclick = async e => { const b = e.target.closest('[data-cash]'); if (!b) return; if (!(await ask(`استلمت ${num(b.dataset.amt)} من ${b.dataset.nm}؟`, 'إي استلمت'))) return; await setDoc(doc(db, 'cash', `${dayKey()}_${b.dataset.cash}`), { day: dayKey(), uid: b.dataset.cash, name: b.dataset.nm, amount: Number(b.dataset.amt), by: S.profile.name, at: serverTimestamp() }); audit('استلام كاش', b.dataset.nm, num(b.dataset.amt)); VIEWS.dash(v); };
+  // نسب الرضا: بتنتشر لحالها من آخر 30 يوم
+  if (S.dashRange === 30 && can('stock')) { const R = {}; rows.forEach(o => Object.entries(o.itemRates || {}).forEach(([i, r]) => { const it = (o.items || [])[Number(i)]; if (!it || !it.id) return; const x = R[it.id] || (R[it.id] = [0, 0]); if (r === 1) x[0]++; if (r === -1) x[1]++; })); if (Object.keys(R).length) setDoc(doc(db, 'stats', 'rates'), { items: R, updatedAt: serverTimestamp() }).catch(() => {}); }
+  getDocs(query(collection(db, 'freshOrders'), where('issue', '==', true), limit(40))).then(s => {
+    const L = rowsOf(s).sort((a, b) => (a.issueState === 'done') - (b.issueState === 'done') || tsOf(b) - tsOf(a)), el = box.querySelector('#dIss'); if (!el) return;
+    el.innerHTML = L.map(o => `<div class="prod ${o.issueState === 'done' ? 'out' : ''}"><span class="pinfo"><b>#${esc(o.code)} · ${esc(o.name)}</b><span class="mute" style="font-size:13px">${o.issueState === 'done' ? 'انحل' + (o.compPts ? ' · تعويض ' + o.compPts + ' نقطة' : '') : 'مفتوح'} · ${esc(o.day || '')}</span></span><button class="btn sm line" data-chat="${esc(o.id)}">${ic('chat')}</button>${o.issueState === 'done' ? '' : `<button class="btn sm" data-res="${esc(o.id)}">حل</button>`}</div>`).join('') || '<div class="empty">ما في شكاوى 👏</div>';
+    el.onclick = e => { const r = e.target.closest('[data-res]'), c = e.target.closest('[data-chat]'), o = L.find(x => x.id === (r || c || {}).dataset?.res || x.id === (r || c || {}).dataset?.chat); if (r && o) resolveIssue(o, () => VIEWS.dash(v)); if (c && o) freshChat(o); };
+  }).catch(e => { const el = box.querySelector('#dIss'); if (el) el.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; });
+  const ex = box.querySelector('#dExp'); if (ex && S.cat) { const L = S.cat.list(it => it.expiry && it.expiry - dayN() <= 7).sort((a, b) => a.expiry - b.expiry).slice(0, 30); ex.innerHTML = L.map(it => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line2)"><span style="flex:1">${esc(it.name)}</span><b style="color:${it.expiry < dayN() ? 'var(--red)' : 'inherit'}">${esc(dayToDate(it.expiry))}</b></div>`).join('') || '<div class="empty">ما في شي قرب يخلص</div>'; }
+  const au = box.querySelector('#dAud'); if (au) getDocs(query(collection(db, 'audit'), orderBy('at', 'desc'), limit(40))).then(s => { au.innerHTML = rowsOf(s).map(a => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line2);font-size:13px"><b>${esc(a.name)}</b><span style="flex:1">${esc(a.action)}: ${esc(a.target)} ${a.detail ? '· ' + esc(a.detail) : ''}</span><span class="mute ltr">${esc(fmtTime(toDate(a.at)))}</span></div>`).join('') || '<div class="empty">فاضي</div>'; }).catch(() => { au.innerHTML = ''; });
+  const er = box.querySelector('#dErr'); if (er) getDocs(query(collection(db, 'errors'), orderBy('at', 'desc'), limit(15))).then(s => { er.innerHTML = rowsOf(s).map(a => `<div style="padding:6px 0;border-bottom:1px solid var(--line2);font-size:12px" class="ltr"><b>${esc(a.page)}</b> ${esc(a.msg)} <span class="mute">${esc(a.src)}</span></div>`).join('') || '<div class="empty">ما في أعطال 👏</div>'; }).catch(() => { er.innerHTML = ''; });
 }
 
 /* ---------------- offers maker (صانع العروض) ---------------- */
@@ -4185,13 +4573,13 @@ VIEWS.account = v => {
   const p = S.profile;
   v.innerHTML = `<div class="page-h"><h2>حسابي</h2></div>
     ${!isStandalone() ? `<div class="banner">${ic('install')}<span style="flex:1">ثبّت التطبيق على شاشتك ليعمل كأي تطبيق آخر</span><button class="btn sm" id="aInst">كيف؟</button></div>` : ''}
-    ${notifCard()}<div class="card"><dl class="kv" style="margin:0"><dt>الاسم</dt><dd>${esc(p.name)}</dd><dt>اسم المستخدم</dt><dd class="ltr" style="text-align:start">${esc(p.username)}</dd><dt>نوع الحساب</dt><dd>${esc(ROLE[p.role])}</dd></dl></div>
+    ${notifCard()}${lockCard()}<div class="card"><dl class="kv" style="margin:0"><dt>الاسم</dt><dd>${esc(p.name)}</dd><dt>اسم المستخدم</dt><dd class="ltr" style="text-align:start">${esc(p.username)}</dd><dt>نوع الحساب</dt><dd>${esc(ROLE[p.role])}</dd></dl></div>
     <form class="card" id="fPw" novalidate><h3 style="font-size:17px;margin-bottom:12px">${ic('lock')} تغيير كلمة المرور</h3>
       ${pwField('pOld', 'كلمة المرور الحالية')}${pwField('pNew', 'كلمة المرور الجديدة', 'new-password')}${pwField('pNew2', 'تأكيد كلمة المرور الجديدة', 'new-password')}
       <div class="err" id="pErr" role="alert"></div><button class="btn full">تغيير كلمة المرور</button></form>
     <button class="btn line full" id="aOut">${ic('logout')} تسجيل الخروج</button>`;
   v.querySelector('#aInst')?.addEventListener('click', installHelp);
-  bindNotifCard(v);
+  bindNotifCard(v); bindLockCard(v);
   v.querySelector('#aOut').onclick = async () => { if (await ask('هل تريد تسجيل الخروج؟', 'تسجيل الخروج')) logout(); };
   const f = v.querySelector('#fPw'); bindEyes(f);
   f.onsubmit = async e => {

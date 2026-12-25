@@ -25,19 +25,29 @@ export function pack(it) {
   if (Number(it.step) && Number(it.step) !== 1) o.s = Number(it.step);
   if (it.desc) o.d = String(it.desc).slice(0, 160);
   if (it.inStock === false) o.x = 1;
-  if (it.offer && Number(it.offerPrice) > 0 && Number(it.offerPrice) < o.p) o.op = Number(it.offerPrice);
+  if ((it.offer || it.offerFrom || it.offerUntil) && Number(it.offerPrice) > 0 && Number(it.offerPrice) < o.p) o.op = Number(it.offerPrice);
   if (it.imgV) o.iv = it.imgV;
   if (it.barcode) o.bc = String(it.barcode).slice(0, 40);
   if (it.featured) o.f = 1;
   if (Number(it.created)) o.t = Number(it.created);
   if (it.options) o.o = String(it.options).slice(0, 160);
   if (it.kit) o.k = String(it.kit).slice(0, 400);
+  if (Number(it.slaughter)) o.sd = Number(it.slaughter);
+  if (it.origin) o.og = String(it.origin).slice(0, 30);
+  if (it.qty != null && it.qty !== '' && isFinite(Number(it.qty))) o.qn = Math.max(0, Number(it.qty));
+  if (Number(it.weight)) o.wt = Number(it.weight);
+  if (Number(it.expiry)) o.ex = Number(it.expiry);
+  if (o.op && Number(it.offerFrom)) o.os = Number(it.offerFrom);
+  if (o.op && Number(it.offerUntil)) o.oe = Number(it.offerUntil);
   return o;
 }
 export function unpack(id, o, pid) {
+  // العرض بتاريخ: قبل البداية أو بعد النهاية بيرجع السعر العادي لحاله
+  const td = Math.floor(Date.now() / 864e5), offOn = Number(o.op) > 0 && !(o.os && td < o.os) && !(o.oe && td > o.oe);
   return { id, pid: pid || o.pid || '', name: o.n || '', sec: o.c || '', unit: o.u || 'قطعة', price: Number(o.p) || 0, step: Number(o.s) || 1, desc: o.d || '',
-    inStock: !o.x, offer: Number(o.op) > 0, offerPrice: Number(o.op) || 0, imgV: o.iv || null, barcode: o.bc || '', featured: !!o.f,
-    created: Number(o.t) || 0, options: o.o || '', kit: o.k || '' };
+    inStock: !o.x, offer: offOn, offerPrice: Number(o.op) || 0, imgV: o.iv || null, barcode: o.bc || '', featured: !!o.f,
+    created: Number(o.t) || 0, options: o.o || '', kit: o.k || '',
+    slaughter: Number(o.sd) || 0, origin: o.og || '', qty: o.qn != null ? Number(o.qn) : null, weight: Number(o.wt) || 0, expiry: Number(o.ex) || 0, offerFrom: Number(o.os) || 0, offerUntil: Number(o.oe) || 0 };
 }
 // اليوم كرقم (لشارة «جديد»)
 export const dayNum = (t = Date.now()) => Math.floor(t / 864e5);

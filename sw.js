@@ -1,5 +1,5 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف + الإشعارات
-const CACHE = 'almaya-v14';
+const CACHE = 'almaya-v15';
 const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'install.html', 'catalog-core.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
   'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png', 'home-fresh.jpg', 'home-hall.jpg', 'xmas-tree.webp', 'sec-meat.jpg', 'sec-veg.jpg', 'sec-deli.jpg', 'sec-nuts.jpg', 'sec-food.jpg', 'sec-sweets.jpg', 'sec-clean.jpg'];
 
@@ -35,11 +35,29 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'المايا', body: e.data ? e.data.text() : '' }; }
   const title = d.title || 'المايا';
-  e.waitUntil(self.registration.showNotification(title, {
+  e.waitUntil(Promise.all([self.registration.showNotification(title, {
     body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || undefined, renotify: !!d.tag,
     data: { url: d.url || 'fresh.html' }, dir: 'rtl', lang: 'ar', vibrate: [120, 60, 120]
-  }));
+  }), saveInbox({ title, body: d.body || '', url: d.url || 'fresh.html', at: Date.now() })]));
 });
+// صندوق إشعارات الزبون: نحفظ آخر الإشعارات على التلفون حتى لو انمسح الإشعار
+function saveInbox(n) {
+  return new Promise(res => {
+    try {
+      const r = indexedDB.open('almaya-inbox', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('n', { autoIncrement: true });
+      r.onerror = () => res();
+      r.onsuccess = () => {
+        try {
+          const db = r.result, tx = db.transaction('n', 'readwrite'), st = tx.objectStore('n');
+          st.add(n);
+          const c = st.count(); c.onsuccess = () => { if (c.result > 60) { const k = st.openKeyCursor(); let left = c.result - 60; k.onsuccess = () => { const cur = k.result; if (cur && left-- > 0) { st.delete(cur.key); cur.continue(); } }; } };
+          tx.oncomplete = () => { db.close(); res(); }; tx.onerror = () => { db.close(); res(); };
+        } catch (x) { res(); }
+      };
+    } catch (x) { res(); }
+  });
+}
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const target = new URL((e.notification.data && e.notification.data.url) || 'fresh.html', self.registration.scope).href;
