@@ -1,0 +1,334 @@
+rules_version = '2';
+// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 7 (فريش والصالة، الإعلانات، الفيديو، الإشعارات)
+// انسخ هذا الملف كاملاً والصقه في: Firestore Database > Rules ثم اضغط Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function setupExists() { return exists(/databases/$(database)/documents/meta/setup); }
+    function isOwner() {
+      return signedIn() && setupExists()
+        && get(/databases/$(database)/documents/meta/setup).data.ownerUid == request.auth.uid;
+    }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function isActive() { return isOwner() || (hasProfile() && me().active == true); }
+    // الصلاحيات الإضافية: يمنحها المالك لحسابات الإدارة وللمجهّزين
+    function can(p) {
+      return isOwner() || (isActive() && me().role in ['admin', 'driver', 'stock', 'offers']
+        && me().get('perms', {}).get(p, false) == true)
+        || (p == 'stock' && isActive() && me().role == 'stock')
+        || (p == 'offers' && isActive() && me().role == 'offers');
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function onlyKeys(keys) { return changed().hasOnly(keys); }
+
+    // بيانات الإعداد الأول (تحديد حساب المالك)
+    match /meta/setup {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'owner';
+      allow update, delete: if false;
+    }
+
+    // الإعدادات: يقرأها الجميع، ويعدّلها المالك فقط
+    match /meta/settings {
+      allow read: if isActive();
+      allow write: if isOwner();
+    }
+
+    // الحسابات
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || can('users') || can('reports') || can('orders'));
+      allow list: if can('users') || can('reports') || can('orders');
+      allow create: if (
+          signedIn() && request.auth.uid == uid
+          && request.resource.data.role == 'owner'
+          && request.resource.data.active == true
+          && !setupExists()
+          && getAfter(/databases/$(database)/documents/meta/setup).data.ownerUid == uid
+        ) || (
+          isOwner() && request.resource.data.role in ['driver', 'admin', 'stock', 'offers']
+        ) || (
+          can('users') && request.resource.data.role in ['driver', 'offers']
+          && !('perms' in request.resource.data)
+        );
+      allow update: if (
+          isOwner() && uid != request.auth.uid
+          && resource.data.role in ['driver', 'admin', 'stock', 'offers']
+          && request.resource.data.role in ['driver', 'admin', 'stock', 'offers']
+        ) || (
+          isOwner() && uid == request.auth.uid
+          && request.resource.data.role == 'owner'
+          && request.resource.data.active == true
+        ) || (
+          can('users') && uid != request.auth.uid
+          && resource.data.role in ['driver', 'offers']
+          && onlyKeys(['active', 'name', 'deleted', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // الفواتير: يرى كل مجهّز فواتيره فقط
+    match /orders/{id} {
+      allow read: if isActive()
+        && (resource.data.driverUid == request.auth.uid || can('orders') || can('reports'));
+      allow create: if isActive()
+        && request.resource.data.driverUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.size() >= 5
+        && request.resource.data.customerPhone.size() <= 20
+        && (!('invoiceAt' in request.resource.data)
+            || (request.resource.data.invoiceAt is timestamp
+                && request.resource.data.invoiceAt <= request.time
+                && request.resource.data.invoiceAt > request.time - duration.value(63, 'd')));
+      allow update: if can('editOrders')
+        && request.resource.data.driverUid == resource.data.driverUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.customerPhone == resource.data.customerPhone
+        && request.resource.data.amount is number;
+      allow delete: if can('editOrders');
+    }
+
+    // صور الفواتير
+    match /photos/{id} {
+      allow get: if isActive()
+        && (resource.data.driverUid == request.auth.uid || can('orders'));
+      allow list: if isOwner();
+      allow create: if isActive()
+        && request.resource.data.driverUid == request.auth.uid
+        && request.resource.data.img is string
+        && request.resource.data.img.size() < 950000;
+      allow update: if false;
+      allow delete: if isOwner() || can('editOrders');
+    }
+
+    // بيانات الزبائن: مشتركة بين جميع الموظفين (بدون مبالغ)
+    match /customers/{phone} {
+      allow read: if isActive();
+      allow create: if isActive()
+        && request.resource.data.phone == phone
+        && (request.resource.data.get('firstAt', null) == request.time
+            || (!('firstAt' in request.resource.data) && request.resource.data.addedAt == request.time));
+      allow update: if (isActive()
+          && onlyKeys(['name', 'address', 'note', 'updatedAt', 'updatedBy', 'contactedAt', 'contactedBy', 'firstAt'])
+          && (!('firstAt' in changed())
+              || (!('firstAt' in resource.data) && request.resource.data.firstAt == request.time)))
+        || can('customers') || can('editOrders') || can('importExport');
+      allow delete: if isOwner();
+    }
+
+    // إحصائيات الزبائن (عدد الطلبات وآخر طلب والتصنيف): يقرأها الجميع
+    match /customerStats/{phone} {
+      allow read: if isActive();
+      allow create: if isActive()
+        && request.resource.data.count == 1
+        && request.resource.data.lastAt is timestamp
+        && request.resource.data.lastAt <= request.time;
+      allow update: if (isActive()
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.lastAt is timestamp
+          && request.resource.data.lastAt <= request.time
+          && (!('lastAt' in resource.data) || request.resource.data.lastAt >= resource.data.lastAt)
+          && request.resource.data.get('total', 0) >= resource.data.get('total', 0)
+          && request.resource.data.get('level', null) == resource.data.get('level', null))
+        || can('customers') || can('editOrders');
+      allow delete: if isOwner();
+    }
+
+    // مبالغ الزبائن: يكتبها الموظف ولا يقرأها إلا من لديه صلاحية
+    match /customerTotals/{phone} {
+      allow read: if can('customers');
+      allow create: if isActive()
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0;
+      allow update: if (isActive() && request.resource.data.total >= resource.data.total)
+        || can('customers') || can('editOrders');
+      allow delete: if isOwner();
+    }
+
+    // إعدادات صفحة الزبائن: يقرأها أي زائر، ويعدّلها المخزن، والعروض بس الفلايرات، والاستثمار بس المساحات
+    match /catalog/fresh {
+      allow read: if true;
+      allow write: if can('stock')
+        || (can('offers') && resource != null && onlyKeys(['flyers', 'flyersUntil', 'updatedAt', 'currency']))
+        || (can('spaces') && resource != null && onlyKeys(['spaces', 'updatedAt', 'currency']));
+    }
+    // فهرس الأصناف والأبرز (عروض ومميّز): للمخزن
+    match /catalog/index {
+      allow read: if true;
+      allow write: if can('stock');
+    }
+    match /catalog/highlights {
+      allow read: if true;
+      allow write: if can('stock');
+    }
+    // الإعلانات المتحركة والفيديوهات: لمسؤول العروض
+    match /catalog/promo {
+      allow read: if true;
+      allow write: if can('offers');
+    }
+    // أصناف فريش والصالة مقسومة لأجزاء صغيرة (كل جزء لحد 300 صنف)
+    match /catalogParts/{pid} {
+      allow read: if true;
+      allow write: if can('stock');
+    }
+    // نسخة احتياطية من الأصناف القديمة قبل الترقية
+    match /catalogBackup/{id} {
+      allow create: if can('stock');
+      allow read, delete: if isOwner();
+      allow update: if false;
+    }
+
+    // صور صفحات العروض وصور مساحات الاستثمار
+    match /media/{id} {
+      allow read: if true;
+      allow write: if (can('stock') || can('spaces') || can('offers'))
+        && request.resource.data.img is string
+        && request.resource.data.img.size() < 900000;
+      allow delete: if can('stock') || can('spaces') || can('offers');
+    }
+
+    // صانع العروض: أسعار الشراء سرية، يراها مسؤول العروض ومن عنده صلاحية العروض فقط
+    match /offerSets/{id} {
+      allow read, write: if can('offers');
+      match /items/{bc} {
+        allow read, write: if can('offers');
+      }
+    }
+    match /offerProducts/{bc} {
+      allow read, write: if can('offers');
+    }
+    match /offerImages/{bc} {
+      allow read: if can('offers') || can('stock');
+      allow write: if can('offers')
+        && request.resource.data.img is string
+        && request.resource.data.img.size() < 300000;
+      allow delete: if can('offers');
+    }
+
+    // المهتمون بفرص الاستثمار: يسجّلهم الزائر من صفحة الزبائن
+    match /leads/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['spaceId', 'spaceTitle', 'name', 'phone', 'business', 'note', 'status', 'createdAt'])
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() >= 7 && request.resource.data.phone.size() <= 20
+        && request.resource.data.spaceTitle is string && request.resource.data.spaceTitle.size() <= 120
+        && request.resource.data.business is string && request.resource.data.business.size() <= 120
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500;
+      allow read: if can('spaces');
+      allow update: if can('spaces') && onlyKeys(['status', 'contactedBy', 'contactedAt']);
+      allow delete: if isOwner();
+    }
+
+    // صور أصناف الفريش: تظهر للزبائن، ويرفعها مسؤول المخزن
+    match /productImages/{id} {
+      allow read: if true;
+      allow write: if can('stock')
+        && request.resource.data.img is string
+        && request.resource.data.img.size() < 300000;
+      allow delete: if can('stock');
+    }
+
+    // طلبات الفريش: يرسلها الزبون من صفحة الطلب بدون حساب
+    // الزبون يتابع طلبه برابط خاص (رقم الطلب عشوائي وطويل)
+    function custUpdate() {
+      return (
+          // الزبون يوافق على رسوم التوصيل
+          resource.data.status == 'awaiting' && request.resource.data.status == 'preparing'
+          && onlyKeys(['status', 'customerAt']) && request.resource.data.customerAt == request.time
+        ) || (
+          // الزبون يلغي طلبه قبل بدء التجهيز
+          resource.data.status in ['new', 'awaiting'] && request.resource.data.status == 'canceled'
+          && onlyKeys(['status', 'customerAt', 'canceledByCustomer'])
+          && request.resource.data.canceledByCustomer == true && request.resource.data.customerAt == request.time
+        ) || (
+          // تقييم مرة واحدة بعد انتهاء الطلب
+          resource.data.status == 'done' && !('rating' in resource.data)
+          && onlyKeys(['rating', 'ratingNote', 'ratedAt'])
+          && request.resource.data.rating is number && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+          && request.resource.data.ratingNote is string && request.resource.data.ratingNote.size() <= 300
+          && request.resource.data.ratedAt == request.time
+        ) || (
+          // إشعار رسالة جديدة من الزبون
+          onlyKeys(['lastMsgAt', 'lastMsgFrom'])
+          && request.resource.data.lastMsgFrom == 'customer' && request.resource.data.lastMsgAt == request.time
+        ) || (
+          // الزبون فعّل الإشعارات بعد ما طلب (مرة وحدة)
+          onlyKeys(['push']) && !('push' in resource.data) && request.resource.data.push is map
+        );
+    }
+    match /freshOrders/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['status', 'createdAt', 'day', 'code', 'items', 'total', 'name', 'phone', 'address', 'note', 'payment', 'preorder', 'push'])
+        && (!('push' in request.resource.data) || request.resource.data.push is map)
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 150
+        && request.resource.data.total is number
+        && request.resource.data.get('preorder', false) is bool
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() >= 7 && request.resource.data.phone.size() <= 20
+        && request.resource.data.address is string && request.resource.data.address.size() <= 300
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500
+        && request.resource.data.payment is string && request.resource.data.payment.size() <= 80;
+      allow get: if true;
+      allow list: if isActive();
+      allow update: if custUpdate()
+        || (isActive()
+          && onlyKeys(['lastMsgAt', 'lastMsgFrom'])
+          && request.resource.data.lastMsgFrom == 'staff' && request.resource.data.lastMsgAt == request.time)
+        || (isActive()
+          && onlyKeys(['status', 'deliveryFee', 'confirmedByStaff', 'claimedBy', 'claimedName', 'claimedAt', 'updatedAt', 'invoiceId', 'doneAt', 'cancelReason', 'canceledBy'])
+          && request.resource.data.status in ['awaiting', 'preparing', 'done', 'canceled']
+          && request.resource.data.get('deliveryFee', 0) is number && request.resource.data.get('deliveryFee', 0) >= 0
+          && (resource.data.status != 'canceled' || can('orders'))
+          && (
+            (resource.data.get('claimedBy', null) == null && request.resource.data.claimedBy == request.auth.uid)
+            || resource.data.get('claimedBy', null) == request.auth.uid
+            || can('orders')
+          ));
+      allow delete: if isOwner();
+
+      // محادثة الزبون مع المجهّز داخل الطلب
+      match /msgs/{m} {
+        allow read: if true;
+        allow create: if request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+          && request.resource.data.at == request.time
+          && (
+            (request.resource.data.from == 'customer'
+              && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'at'])
+              && request.resource.data.name is string && request.resource.data.name.size() <= 80
+              && exists(/databases/$(database)/documents/freshOrders/$(id)))
+            || (request.resource.data.from == 'staff' && isActive()
+              && request.resource.data.keys().hasOnly(['from', 'uid', 'name', 'text', 'at'])
+              && request.resource.data.uid == request.auth.uid)
+          );
+        allow update: if false;
+        allow delete: if isOwner();
+      }
+    }
+
+    // المحادثة
+    match /messages/{id} {
+      allow read: if isActive();
+      allow create: if isActive()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == me().name
+        && request.resource.data.role == me().role
+        && request.resource.data.at == request.time
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000;
+      allow update: if false;
+      allow delete: if can('chatMod') || (isActive() && resource.data.uid == request.auth.uid);
+    }
+  }
+}

@@ -10,5 +10,7 @@ window.APP_CONFIG = {
   },
   shopName: "AL-MAYA Hyper Market",
   // لا تغيّر هالسطر بعد ما تبلّش تستعمل التطبيق
-  loginDomain: "almaya-staff.app"
+  loginDomain: "almaya-staff.app",
+  // إشعارات والتطبيق مسكّر: المفتاح العام (مش سري). رابط Cloudflare بينحط من داخل التطبيق: حسابي ← الإشعارات
+  push: { vapid: "BEHKtWxnEXLdodbVsUv9QJN-jYQpLqraRkCtq3R0-cWDGC39k9Sd1Sq2sLuEW39b0AgEVYruOU3l2flAPCc87SE" }
 };

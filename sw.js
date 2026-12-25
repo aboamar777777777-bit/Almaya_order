@@ -1,7 +1,7 @@
-// Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف
-const CACHE = 'almaya-v12';
-const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
-  'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
+// Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف + الإشعارات
+const CACHE = 'almaya-v13';
+const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'install.html', 'catalog-core.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
+  'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png', 'home-fresh.jpg', 'home-hall.jpg', 'xmas-tree.webp'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,7 +16,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  const heavy = /firebase-sdk-[^/]*\.js$|xlsx-reader\.js$|\.png$|\.woff2$|\.webp$/.test(url.pathname);
+  const heavy = /firebase-sdk-[^/]*\.js$|xlsx-reader\.js$|zxing\.min\.js$|\.png$|\.jpg$|\.woff2$|\.webp$/.test(url.pathname);
   if (heavy) {
     // الملفات الكبيرة: من الكاش أولاً
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
@@ -26,6 +26,26 @@ self.addEventListener('fetch', e => {
     // باقي الملفات: من النت أولاً عشان التحديثات توصل
     e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {
       const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res;
-    }).catch(() => caches.match(e.request).then(hit => hit || caches.match('index.html'))));
+    }).catch(() => caches.match(e.request).then(hit => hit || caches.match(url.pathname.endsWith('fresh.html') ? 'fresh.html' : 'index.html'))));
   }
+});
+
+// إشعارات حتى والتطبيق مسكّر (بتوصل من خدمة الإشعارات Cloudflare)
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'المايا', body: e.data ? e.data.text() : '' }; }
+  const title = d.title || 'المايا';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || undefined, renotify: !!d.tag,
+    data: { url: d.url || 'fresh.html' }, dir: 'rtl', lang: 'ar', vibrate: [120, 60, 120]
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = new URL((e.notification.data && e.notification.data.url) || 'fresh.html', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const same = list.find(c => c.url.split('#')[0] === target.split('#')[0]);
+    if (same) { same.focus(); return same.navigate ? same.navigate(target) : null; }
+    return self.clients.openWindow(target);
+  }));
 });

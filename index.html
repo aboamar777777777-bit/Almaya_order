@@ -366,6 +366,43 @@ a.powered{text-decoration:none;color:inherit}
 .date-hint:empty{display:none}
 .spin.sm{width:16px;height:16px;border-width:2px;margin:0;display:inline-block;vertical-align:middle}
 .linkbar .lbi{display:grid;place-items:center}
+
+/* update 11: فريش والصالة، التصوير السريع، الإعلانات */
+.seg3 button{font-size:14px}
+.tiles.t4{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles.t4 .tile b{font-size:20px}
+.sbar{display:flex;gap:8px;align-items:center}.sbar .in{flex:1}.sbar.search .in{padding-right:44px}.sbar .icon-btn{flex:none;background:#fff;border:1px solid var(--line)}
+.inrow{display:flex;gap:8px}.inrow .in{flex:1}
+.tag.gold{background:#fff4d6;color:#7a5600}
+.tag.wtag.fresh{background:var(--ok-s);color:var(--ok)}.tag.wtag.hall{background:var(--red-s);color:var(--red)}
+.scanbox.big video{height:min(52vh,360px)}
+.scanline{position:absolute;left:12%;right:12%;top:50%;height:2px;background:#ff4b4b;box-shadow:0 0 12px #ff4b4b;animation:scl 1.6s ease-in-out infinite}
+@keyframes scl{0%,100%{transform:translateY(-60px)}50%{transform:translateY(60px)}}
+.qpsteps{list-style:none;margin:0 0 10px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;counter-reset:q}
+.qpsteps li{counter-increment:q;font-size:13px;font-weight:700;color:var(--mute);background:var(--bg);border-radius:12px;padding:8px 10px;line-height:1.35}
+.qpsteps li::before{content:counter(q) ") "}.qpsteps li.on{background:var(--red);color:#fff}
+.qpinfo{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:2px;min-height:52px}
+.qpinfo b{font-size:16px}
+.bigrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.bicell{position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.bicell img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background:#fff}
+.bicell span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px}
+.bicell .btn{height:30px;font-size:12px;padding:0 6px}.bicell.done{border-color:var(--ok)}.bicell i{position:absolute;top:6px;left:6px;width:24px;height:24px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center}
+.prod.pick{width:100%;text-align:start;cursor:pointer;font:inherit}.prod.pick.on{border-color:var(--red);background:var(--red-s)}
+.prod .pk{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none}.prod.pick.on .pk{background:var(--red);border-color:var(--red);color:#fff}
+.adrow .pinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.adrow .pinfo b{line-height:1.35}
+.vdgrid .empty{grid-column:1/-1}
+.adrow{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px 10px}
+.adrow.off{opacity:.55}.adthumb{width:96px;height:52px;border-radius:10px;overflow:hidden;background:var(--bg);display:grid;place-items:center;flex:none}.adthumb img{width:100%;height:100%;object-fit:cover}
+.adbtns{display:flex;gap:4px;flex:none}
+.vdgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.vdcell{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;font-size:13px}
+.vdcell.off{opacity:.5}.vdcell img{width:100%;aspect-ratio:9/12;object-fit:cover;background:#111}.vdcell b{padding:6px 8px 0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vdcell .adbtns{padding:4px;justify-content:center}.vdcell .icon-btn{width:34px;height:34px}
+.adpick{width:100%;aspect-ratio:1.875;border:2px dashed #e3c9c8;border-radius:16px;background:var(--red-s);color:var(--red-d);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:700;overflow:hidden;cursor:pointer;margin-bottom:12px;padding:0}
+.adpick img,.adpick span[data-media] img{width:100%;height:100%;object-fit:cover;display:block}.adpick span[data-media]{width:100%;height:100%;display:grid;place-items:center}
+.vdprev{width:120px;border-radius:12px;margin:-4px 0 12px}
+.ascust{display:flex;width:100%;max-width:420px;margin:4px auto 12px;justify-content:center;gap:8px;text-decoration:none;font-weight:800}
+.card .lbi{width:42px;height:42px;border-radius:12px;background:var(--red-s);color:var(--red);flex:none}
 </style>
 </head>
 <body>
