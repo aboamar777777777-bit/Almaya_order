@@ -3535,7 +3535,7 @@ function offerThumbs(root) {
 /* ---------- two tabs share this engine: صانع العروض (offerSets) و وصلنا جديد (newSets) ---------- */
 const OMODES = {
   offers: { tab: 'offers', col: 'offerSets', fresh: false, icon: 'tag', title: 'صانع العروض', newBtn: 'عرض جديد', hint: 'أدخل أصناف العرض بالباركود والأسعار، ثم اطبع الفلاير وكشف تغيير الأسعار.', empty: 'لا توجد عروض بعد', emptyHint: 'اضغط «عرض جديد» وابدأ بإدخال الأصناف.', back: 'كل العروض' },
-  arrivals: { tab: 'arrivals', col: 'newSets', fresh: true, icon: 'star', title: 'وصلنا جديد', newBtn: 'دفعة جديدة', hint: 'صوّر الصنف وامسح الكود: الصورة بتصير على أبيض والاسم بيطلع لحاله. بلا أسعار. وبعدين اطبع الفلاير وانشره مع فيديو.', empty: 'لا توجد أصناف جديدة بعد', emptyHint: 'اضغط «دفعة جديدة» وابدأ بإضافة الأصناف اللي وصلت.', back: 'كل الدفعات' }
+  arrivals: { tab: 'arrivals', col: 'newSets', fresh: true, icon: 'star', title: 'وصلنا جديد', newBtn: 'دفعة جديدة', hint: 'صوّر الأصناف ورا بعض أو اختار صورهن من المعرض: كل صورة بتصير على خلفية بيضاء. بلا أسعار وبلا كود. وبعدين اطبع الفلاير وانشره مع فيديو.', empty: 'لا توجد أصناف جديدة بعد', emptyHint: 'اضغط «دفعة جديدة» وابدأ بإضافة الأصناف اللي وصلت.', back: 'كل الدفعات' }
 };
 const OM = () => OMODES[S.oMode] || OMODES.offers;
 function enterOfferMode(m) { if (S.oMode !== m) { stopOfferSub(); S.offerSet = null; S.offerData = null; S.oMode = m; } }
@@ -3546,7 +3546,7 @@ async function offerListView(v, soft) {
   if (S.offerSet) return offerSetView(v, soft);
   const M = OM();
   v.innerHTML = `<div class="page-h"><h2>${M.title}</h2><button class="btn sm" id="oNew">${ic('plus')} ${M.newBtn}</button></div>
-    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? `<button class="btn full" id="oBurst2" style="margin:0 0 8px">${ic('camera')} صوّر الأصناف ورا بعض</button><div class="row" style="gap:8px;margin:0 0 12px"><button class="btn line full" id="oRecv" style="margin:0">${ic('barcode')} صنف مع كود</button><button class="btn line full" id="oBulk2" style="margin:0">${ic('image')} صور من المعرض</button></div>` + arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
+    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? `<button class="btn full rvgo" id="oBurst2" style="margin:0 0 8px">${ic('camera')} صوّر الأصناف</button><button class="btn line full" id="oBulk2" style="margin:0 0 12px">${ic('image')} صور من المعرض</button>` + arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
   v.querySelector('#oNew').onclick = () => offerSetForm(null, v);
   v.querySelector('#nlView')?.addEventListener('click', () => openOffersStaff('new'));
   v.querySelector('#oRecv')?.addEventListener('click', () => recvSheet(v));
@@ -3650,14 +3650,14 @@ function drawOfferSet(v, soft) {
     <div class="ohead"><div style="flex:1;min-width:0"><b>${esc(fresh ? (set.name || 'وصلنا جديد') : setLabel(set))}</b><span>${fresh ? newDates(set) : `من ${esc(iqDate(set.from))} لغاية ${esc(iqDate(set.to))}${set.name ? ' · ' + esc(set.name) : ''}`}</span></div><button class="icon-btn" id="oEdit" aria-label="تعديل">${ic('sliders')}</button></div>
     ${fresh ? `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>بالصور</small><b style="color:${withImg < all.length ? 'var(--red)' : 'inherit'}">${withImg}</b></div><div class="tile"><small>الأقسام</small><b>${new Set(all.map(it => it.sec)).size}</b></div></div>`
     : `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>متوسط الخصم</small><b>${avg}%</b></div><div class="tile"><small>تنبيهات</small><b style="color:${warn.length ? 'var(--red)' : 'inherit'}">${warn.length}</b></div></div>`}
-    <button class="btn full oadd" id="oAdd">${ic(fresh ? 'camera' : 'barcode')} ${fresh ? 'إضافة صنف (صورة وكود)' : 'إضافة صنف'}</button>${fresh ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn line full" id="oBurst" style="margin:0">${ic('camera')} صوّر ورا بعض</button><button class="btn line full" id="oBulk" style="margin:0">${ic('image')} صور من المعرض</button></div>` : ''}
+    <button class="btn full oadd" id="oAdd">${ic(fresh ? 'camera' : 'barcode')} ${fresh ? 'صوّر الأصناف' : 'إضافة صنف'}</button>${fresh ? `<button class="btn line full" id="oBulk" style="margin-top:8px">${ic('image')} صور من المعرض</button>` : ''}
     <div class="chips lvchips" id="oSec"><button class="lvf ${sec === 'all' ? 'on' : ''}" data-s="all">الكل (${all.length})</button>${OSEC.map(s => `<button class="lvf ${sec === s[0] ? 'on' : ''}" data-s="${s[0]}">${s[1]} (${counts[s[0]]})</button>`).join('')}${warn.length ? `<button class="lvf ${sec === 'warn' ? 'on' : ''}" data-s="warn" style="color:var(--red)">تنبيهات (${warn.length})</button>` : ''}</div>
     <div class="list" id="oItems">${shown.map(it => {
       const bad = !fresh && it.offer >= it.price, loss = !fresh && it.cost && it.offer <= it.cost, margin = it.cost ? (fresh ? it.price : it.offer) - it.cost : null;
       return `<button class="oitem ${bad || loss ? 'bad' : ''}" data-it="${esc(it.id)}">${it.imgV ? `<span class="thumb" data-oimg="${esc(it.barcode)}" data-v="${esc(it.imgV)}"></span>` : `<span class="thumb none">${ic('camera')}</span>`}
         <span class="main"><span class="t">${it.hero ? `<span class="hero-star" aria-label="من أهم العروض">${ic('star')}</span>` : ''}${esc(it.name)}</span>
         <span class="s">${it.nobc ? '' : `<span class="ltr">${esc(it.barcode)}</span> · `}${esc((OSEC_MAP[it.sec] || {}).name || '')}${fresh ? '' : ' · ' + esc(it.unit)}</span>
-        <span class="s">${fresh ? `${!it.name ? '<span>بلا اسم</span>' : ''}${it.byName && it.recv ? ' · صوّره ' + esc(it.byName) : ''}${!it.imgV ? ' · <span style="color:var(--red)">بدون صورة</span>' : ''}` : `<s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%`}${!fresh && margin != null ? ` · ربح ${num(margin)}` : ''}</span>
+        <span class="s">${fresh ? `${it.byName && it.recv ? 'صوّره ' + esc(it.byName) : ''}${!it.imgV ? ' · <span style="color:var(--red)">بدون صورة</span>' : ''}` : `<s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%`}${!fresh && margin != null ? ` · ربح ${num(margin)}` : ''}</span>
         ${bad ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض ليس أقل من السعر العادي</span>' : loss ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض أقل من سعر الشراء أو يساويه</span>' : ''}</span></button>`;
     }).join('') || `<div class="empty">${all.length ? 'لا توجد أصناف في هذا القسم' : 'لا توجد أصناف بعد. اضغط «إضافة صنف»'}</div>`}</div>
     ${all.length && fresh ? `<div class="card oout"><h3>${ic('star')} الفلاير والفيديو والنشر</h3>
@@ -3674,9 +3674,8 @@ function drawOfferSet(v, soft) {
   S.refresh = () => drawOfferSet(v, true);
   v.querySelector('#oBack').onclick = () => { stopOfferSub(); S.offerSet = null; S.offerData = null; VIEWS[OM().tab](v); };
   v.querySelector('#oEdit').onclick = () => offerSetForm(set, v);
-  v.querySelector('#oAdd').onclick = () => fresh ? recvSheet(v, null, set.id) : offerItemForm(null, v);
+  v.querySelector('#oAdd').onclick = () => fresh ? burstCamera(v, set.id) : offerItemForm(null, v);
   v.querySelector('#oBulk')?.addEventListener('click', () => bulkPhotos(v, set.id));
-  v.querySelector('#oBurst')?.addEventListener('click', () => burstCamera(v, set.id));
   v.querySelector('#oSec').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { S.offerSec = b.dataset.s; drawOfferSet(v, true); } };
   v.querySelector('#oItems').onclick = e => { const b = e.target.closest('[data-it]'); if (b) { const it = items.find(x => x.id === b.dataset.it); if (it) fresh ? recvSheet(v, null, set.id, it) : offerItemForm(it, v); } };
   v.querySelector('#oFly')?.addEventListener('click', () => flyerPreview(set, all));
@@ -4905,10 +4904,13 @@ const canRecv = () => can('recv') || can('offers');
 let BGM = null;
 function bgModel() {
   if (!BGM) BGM = (async () => {
-    const ort = await import('./ort/ort.wasm.min.mjs');
-    ort.env.wasm.wasmPaths = new URL('./ort/', location.href).href;
+    const base = new URL('./', location.href).href;
+    const chk = await fetch(base + 'u2netp.onnx', { method: 'HEAD', cache: 'no-store' }).catch(() => null);
+    if (chk && chk.status === 404) throw new Error('MISSING');
+    const ort = await import('./ort.wasm.min.mjs');
+    ort.env.wasm.wasmPaths = base;
     ort.env.wasm.numThreads = 1;
-    const sess = await ort.InferenceSession.create(new URL('./models/u2netp.onnx', location.href).href, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    const sess = await ort.InferenceSession.create(base + 'u2netp.onnx', { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
     return { ort, sess };
   })().catch(e => { BGM = null; throw e; });
   return BGM;
@@ -5032,20 +5034,20 @@ async function recvBatchId(want) {
 function recvSheet(v, keep, setId, item) {
   const edit = !!item;
   const s = sheet(`${sheetHead(edit ? 'تعديل الصنف' : 'إضافة صنف جديد')}<form id="fRV" novalidate>
-    <p class="mute" style="margin:-4px 0 12px;font-size:13px">${edit ? 'فيك تغيّر الصورة أو الاسم أو القسم.' : 'صوّر الصنف وامسح الكود. البرنامج بيحط الصورة على أبيض وبيجيب الاسم لحاله. بلا أسعار.'}</p>
-    <label class="f"><span>الباركود</span><div class="row" style="gap:8px"><input class="in ltr" name="bc" inputmode="numeric" autocomplete="off" placeholder="${edit ? (item.nobc ? 'بدون كود' : '') : 'امسحه بالكاميرا أو اكتبه'}" value="${esc(item?.nobc ? '' : item?.barcode || '')}" ${edit ? 'readonly' : ''}>${edit ? '' : `<button type="button" class="icon-btn" id="rvScan" aria-label="مسح الباركود">${ic('camera')}</button>`}</div></label>
+    <p class="mute" style="margin:-4px 0 12px;font-size:13px">${edit ? 'فيك تصوّره من جديد (بتصير الصورة على أبيض) أو تغيّر قسمه أو تحذفه.' : 'صوّر الصنف وامسح الكود. البرنامج بيحط الصورة على أبيض وبيجيب الاسم لحاله. بلا أسعار.'}</p>
+    <label class="f" ${edit ? 'hidden' : ''}><span>الباركود</span><div class="row" style="gap:8px"><input class="in ltr" name="bc" inputmode="numeric" autocomplete="off" placeholder="${edit ? (item.nobc ? 'بدون كود' : '') : 'امسحه بالكاميرا أو اكتبه'}" value="${esc(item?.nobc ? '' : item?.barcode || '')}" ${edit ? 'readonly' : ''}>${edit ? '' : `<button type="button" class="icon-btn" id="rvScan" aria-label="مسح الباركود">${ic('camera')}</button>`}</div></label>
     <div id="rvHint"></div>
     <div class="rvph" id="rvPh" role="button" tabindex="0"><span class="rvempty">${ic('camera')}<b>صوّر الصنف</b><small>حطّه على طاولة وصوّره من قدّام، لحاله بالصورة</small></span></div>
     <div class="chips rvmode" id="rvMode" hidden><button type="button" class="chip pick on" data-m="w">خلفية بيضاء</button><button type="button" class="chip pick" data-m="o">الصورة الأصلية</button><button type="button" class="chip" data-m="r">${ic('camera')} صوّر من جديد</button></div>
     <input type="file" id="rvFile" class="hide" accept="image/*" capture="environment">
-    <label class="f" style="margin-top:12px"><span>اسم الصنف <small class="nmsrc" id="rvSrc"></small></span><input class="in" name="nm" maxlength="80" placeholder="بيطلع لحاله بعد الكود والصورة" value="${esc(item?.name || '')}"></label>
+    <label class="f" style="margin-top:12px" ${edit ? 'hidden' : ''}><span>اسم الصنف <small class="nmsrc" id="rvSrc"></small></span><input class="in" name="nm" maxlength="80" placeholder="بيطلع لحاله بعد الكود والصورة" value="${esc(item?.name || '')}"></label>
     <div class="chips nmsug" id="rvSug" hidden></div>
     <p class="fsec" style="margin:4px 0 6px;font-size:13px">القسم</p>
     <div class="chips" id="rvSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === (keep?.sec || 'food') ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div class="err" id="rvErr"></div>
     <button class="btn full" id="rvSave" style="margin-top:12px">${ic('check')} ${edit ? 'حفظ' : 'حفظ والصنف التالي'}</button>
     ${edit && can('offers') ? `<button type="button" class="btn line full" id="rvDel" style="margin-top:8px;color:var(--red)">${ic('trash')} حذف من «وصلنا جديد»</button>` : ''}
-    <p class="offnote" dir="ltr">Product names: Open Food Facts (ODbL)</p></form>`);
+    ${edit ? '' : '<p class="offnote" dir="ltr">Product names: Open Food Facts (ODbL)</p>'}</form>`);
   const f = s.el.querySelector('#fRV'), q = id => s.el.querySelector('#' + id);
   let sec = item?.sec || keep?.sec || 'food', white = null, orig = null, mode = 'w', busy = false, prev = edit ? item : null, lastCv = null, nameBusy = false, userTyped = edit && !!item.name;
   if (edit && item.imgV) { q('rvPh').innerHTML = `<span data-oimg="${esc(item.barcode)}" data-v="${esc(item.imgV)}"><span class="spin"></span></span>`; offerThumbs(q('rvPh')); }
@@ -5081,7 +5083,7 @@ function recvSheet(v, keep, setId, item) {
       q('rvPh').innerHTML = `<img src="${orig}" alt=""><span class="rvbusy"><span class="spin"></span><b>عم شيل الخلفية…</b><small>أول مرة بس بتاخد وقت أطول</small></span>`;
       q('rvMode').hidden = true; await nextFrame();
       try { const o = await cutOutWhite(cv); if (o) white = encodeUnder(o); else { mode = 'o'; toast('ما قدرت أفرز الصنف عن الخلفية. صوّره لحاله أو خلّي الأصلية', 'bad'); } }
-      catch (e) { mode = 'o'; console.warn('bg', e); toast('ما زبط شيل الخلفية، رح نحفظ الصورة الأصلية', 'bad'); }
+      catch (e) { mode = 'o'; console.warn('bg', e); toast(bgWhy(e), 'bad'); }
       show(); if (!f.nm.value.trim()) autoName();
     } catch (e) { toast('تعذّرت قراءة الصورة', 'bad'); q('rvPh').innerHTML = `<span class="rvempty">${ic('camera')}<b>صوّر الصنف</b><small>جرّب مرة تانية</small></span>`; }
     busy = false; q('rvSave').disabled = false;
@@ -5141,13 +5143,12 @@ function recvSheet(v, keep, setId, item) {
 VIEWS.recv = async (v, soft) => {
   if (!canRecv()) return VIEWS.account(v);
   if (!soft || !v.querySelector('#rvList')) v.innerHTML = `<div class="page-h"><h2>استلام جديد</h2></div>
-    <p class="mute" style="margin:-6px 0 12px">لما توصل بضاعة جديدة: امسح الكود وصوّر الصنف. الصنف بينضاف لحاله على «وصلنا جديد» بخلفية بيضاء.</p>
-    <button class="btn full rvgo" id="rvGo">${ic('camera')} استلام صنف</button>
-    <div class="row" style="gap:8px;margin-top:8px"><button class="btn line full" id="rvBurst" style="margin:0">${ic('camera')} صوّر ورا بعض</button><button class="btn line full" id="rvBulk" style="margin:0">${ic('image')} صور من المعرض</button></div>
+    <p class="mute" style="margin:-6px 0 12px">لما توصل بضاعة جديدة: صوّر الأصناف ورا بعض. كل صورة بتصير على خلفية بيضاء وبتنضاف لحالها على «وصلنا جديد».</p>
+    <button class="btn full rvgo" id="rvGo">${ic('camera')} صوّر الأصناف</button>
+    <button class="btn line full" id="rvBulk" style="margin-top:8px">${ic('image')} صور من المعرض</button>
     <p class="fsec" style="margin-top:18px">الأصناف على «وصلنا جديد» هلّق</p><div id="rvList"><div class="spin"></div></div>`;
-  v.querySelector('#rvGo').onclick = () => recvSheet(v);
+  v.querySelector('#rvGo').onclick = () => burstCamera(v);
   v.querySelector('#rvBulk').onclick = () => bulkPhotos(v);
-  v.querySelector('#rvBurst').onclick = () => burstCamera(v);
   let rows;
   try { const sid = await recvBatchId(); rows = rowsOf(await getDocs(collection(db, 'newSets', sid, 'items'))); }
   catch (e) { v.querySelector('#rvList').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
@@ -5160,9 +5161,11 @@ VIEWS.recv = async (v, soft) => {
 };
 
 /* ---------- صنف من صورة بس: بتصير على أبيض وبتنحفظ على «وصلنا جديد» (بلا اسم ولا سعر) ---------- */
+let BG_WARNED = false;
+const bgWhy = e => e && e.message === 'MISSING' ? 'أداة الخلفية البيضاء مش مرفوعة على الموقع (ملف u2netp.onnx). ارفع ملفات التحديث.' : !navigator.onLine ? 'ما في نت لتنزل أداة الخلفية البيضاء أول مرة.' : 'ما زبطت أداة الخلفية البيضاء على هالجهاز: ' + String(e && e.message || e).slice(0, 80);
 async function saveWhiteItem(sid, cv, sec, i = 0) {
   let img = null;
-  try { const o = await cutOutWhite(cv); if (o) img = encodeUnder(o); } catch (e) { console.warn('bg', e); }
+  try { const o = await cutOutWhite(cv); if (o) img = encodeUnder(o); } catch (e) { console.warn('bg', e); if (!BG_WARNED) { BG_WARNED = true; toast(bgWhy(e), 'bad'); } }
   if (!img) img = encodeUnder(padSquare(cv));
   const key = 'IMG-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase(), imgV = Date.now(), b = writeBatch(db);
   b.set(doc(db, 'offerImages', key), { img, v: imgV, by: S.user.uid, at: serverTimestamp() });
@@ -5192,7 +5195,7 @@ async function burstCamera(v, setId) {
     if (working) return; working = true;
     while (queue.length && !stop) {
       const { cv, i, cell, sc } = queue.shift(); status();
-      try { const img = await saveWhiteItem(sid, cv, sc, i); done++; cell.innerHTML = `<img src="${img}" alt="">`; } catch (e) { cell.innerHTML = '<small>ما زبطت</small>'; console.warn('burst', e); }
+      try { const img = await saveWhiteItem(sid, cv, sc, i); done++; cell.innerHTML = `<img src="${img}" alt="">`; } catch (e) { cell.innerHTML = '<small>ما انحفظت</small>'; console.warn('burst', e); toast('ما انحفظت الصورة: ' + errMsg(e), 'bad'); }
       status(); await nextFrame();
     }
     working = false; status();
@@ -5238,12 +5241,12 @@ async function bulkRun(v, setId, files) {
     try {
       const cv = await fileCanvas(files[i]); const img = await saveWhiteItem(sid, cv, sec, i); done++;
       if (cell) cell.innerHTML = `<img src="${img}" alt="">`;
-    } catch (e) { if (cell) cell.innerHTML = `<small>ما زبطت</small>`; console.warn('bulk', e); }
+    } catch (e) { if (cell) cell.innerHTML = `<small>ما انحفظت</small>`; console.warn('bulk', e); toast('ما انحفظت الصورة: ' + errMsg(e), 'bad'); }
     q('bkP').style.width = Math.round((i + 1) / files.length * 100) + '%';
     q('bkT').textContent = `جاهز ${done} من ${files.length}…`;
     await nextFrame();
   }
-  q('bkT').textContent = stop && done < files.length ? `وقّفت: انضاف ${done} صنف على «وصلنا جديد».` : `خلصت ✓ انضاف ${done} صنف على «وصلنا جديد» بخلفية بيضاء.`;
+  q('bkT').textContent = stop && done < files.length ? `وقّفت: انضاف ${done} صنف على «وصلنا جديد».` : `خلصت ✓ انضاف ${done} صنف على «وصلنا جديد».`;
   q('bkStop').textContent = 'تمام'; q('bkStop').classList.remove('line'); stop = true;
   q('bkStop').onclick = () => { s.close(); if (S.tab === 'recv') VIEWS.recv(v, true); else if (S.tab === 'arrivals' && !S.offerSet) VIEWS.arrivals(v); };
   toast(`انضاف ${done} صنف ✓`, 'good');

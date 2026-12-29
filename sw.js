@@ -17,7 +17,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (/\/(ort|models|ocr)\/[^/]+$/.test(url.pathname)) {
+  if (/\/(ort\.wasm\.min\.mjs|ort-wasm-simd-threaded\.(mjs|wasm)|u2netp\.onnx)$/.test(url.pathname)) {
     e.respondWith(caches.open(ML_CACHE).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(res => { if (res.ok) c.put(e.request, res.clone()); return res; }))));
     return;
   }
