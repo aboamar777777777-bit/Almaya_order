@@ -3546,12 +3546,13 @@ async function offerListView(v, soft) {
   if (S.offerSet) return offerSetView(v, soft);
   const M = OM();
   v.innerHTML = `<div class="page-h"><h2>${M.title}</h2><button class="btn sm" id="oNew">${ic('plus')} ${M.newBtn}</button></div>
-    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? `<button class="btn full rvgo" id="oBurst2" style="margin:0 0 8px">${ic('camera')} صوّر الأصناف</button><button class="btn line full" id="oBulk2" style="margin:0 0 12px">${ic('image')} صور من المعرض</button>` + arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
+    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? `<button class="btn full rvgo" id="oBurst2" style="margin:0 0 8px">${ic('camera')} صوّر الأصناف</button><div class="row" style="gap:8px;margin:0 0 12px"><button class="btn line full" id="oBulk2" style="margin:0">${ic('image')} صور من المعرض</button><button class="btn line full" id="oReady2" style="margin:0">${ic('upload')} صور جاهزة من برا</button></div>` + arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
   v.querySelector('#oNew').onclick = () => offerSetForm(null, v);
   v.querySelector('#nlView')?.addEventListener('click', () => openOffersStaff('new'));
   v.querySelector('#oRecv')?.addEventListener('click', () => recvSheet(v));
   v.querySelector('#oBulk2')?.addEventListener('click', () => bulkPhotos(v));
   v.querySelector('#oBurst2')?.addEventListener('click', () => burstCamera(v));
+  v.querySelector('#oReady2')?.addEventListener('click', () => bulkPhotos(v, null, true));
 
   v.querySelector('#nlHide')?.addEventListener('click', async () => {
     if (!(await ask('إخفاء «وصلنا جديد» عن الزبائن؟', 'إخفاء', 'الدفعة بتضل محفوظة عندك وفيك تنشرها مرة تانية.'))) return;
@@ -3650,7 +3651,7 @@ function drawOfferSet(v, soft) {
     <div class="ohead"><div style="flex:1;min-width:0"><b>${esc(fresh ? (set.name || 'وصلنا جديد') : setLabel(set))}</b><span>${fresh ? newDates(set) : `من ${esc(iqDate(set.from))} لغاية ${esc(iqDate(set.to))}${set.name ? ' · ' + esc(set.name) : ''}`}</span></div><button class="icon-btn" id="oEdit" aria-label="تعديل">${ic('sliders')}</button></div>
     ${fresh ? `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>بالصور</small><b style="color:${withImg < all.length ? 'var(--red)' : 'inherit'}">${withImg}</b></div><div class="tile"><small>الأقسام</small><b>${new Set(all.map(it => it.sec)).size}</b></div></div>`
     : `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>متوسط الخصم</small><b>${avg}%</b></div><div class="tile"><small>تنبيهات</small><b style="color:${warn.length ? 'var(--red)' : 'inherit'}">${warn.length}</b></div></div>`}
-    <button class="btn full oadd" id="oAdd">${ic(fresh ? 'camera' : 'barcode')} ${fresh ? 'صوّر الأصناف' : 'إضافة صنف'}</button>${fresh ? `<button class="btn line full" id="oBulk" style="margin-top:8px">${ic('image')} صور من المعرض</button>` : ''}
+    <button class="btn full oadd" id="oAdd">${ic(fresh ? 'camera' : 'barcode')} ${fresh ? 'صوّر الأصناف' : 'إضافة صنف'}</button>${fresh ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn line full" id="oBulk" style="margin:0">${ic('image')} صور من المعرض</button><button class="btn line full" id="oReady" style="margin:0">${ic('upload')} صور جاهزة من برا</button></div>` : ''}
     <div class="chips lvchips" id="oSec"><button class="lvf ${sec === 'all' ? 'on' : ''}" data-s="all">الكل (${all.length})</button>${OSEC.map(s => `<button class="lvf ${sec === s[0] ? 'on' : ''}" data-s="${s[0]}">${s[1]} (${counts[s[0]]})</button>`).join('')}${warn.length ? `<button class="lvf ${sec === 'warn' ? 'on' : ''}" data-s="warn" style="color:var(--red)">تنبيهات (${warn.length})</button>` : ''}</div>
     <div class="list" id="oItems">${shown.map(it => {
       const bad = !fresh && it.offer >= it.price, loss = !fresh && it.cost && it.offer <= it.cost, margin = it.cost ? (fresh ? it.price : it.offer) - it.cost : null;
@@ -3676,6 +3677,7 @@ function drawOfferSet(v, soft) {
   v.querySelector('#oEdit').onclick = () => offerSetForm(set, v);
   v.querySelector('#oAdd').onclick = () => fresh ? burstCamera(v, set.id) : offerItemForm(null, v);
   v.querySelector('#oBulk')?.addEventListener('click', () => bulkPhotos(v, set.id));
+  v.querySelector('#oReady')?.addEventListener('click', () => bulkPhotos(v, set.id, true));
   v.querySelector('#oSec').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { S.offerSec = b.dataset.s; drawOfferSet(v, true); } };
   v.querySelector('#oItems').onclick = e => { const b = e.target.closest('[data-it]'); if (b) { const it = items.find(x => x.id === b.dataset.it); if (it) fresh ? recvSheet(v, null, set.id, it) : offerItemForm(it, v); } };
   v.querySelector('#oFly')?.addEventListener('click', () => flyerPreview(set, all));
@@ -4002,7 +4004,7 @@ function newPage(k) {
 function flyerPlan(items, fresh) {
   const pages = [];
   if (fresh) {
-    const list = sortedItems(items), parts = Math.ceil(list.length / 6), per = Math.ceil(list.length / Math.max(1, parts));
+    const list = sortedItems(items), cap = list.length > 12 ? 9 : 6, parts = Math.ceil(list.length / cap), per = Math.ceil(list.length / Math.max(1, parts));
     for (let i = 0, k = 1; i < list.length; i += per, k++) pages.push({ sec: null, items: list.slice(i, i + per), part: k, parts });
   } else OSEC.forEach(([key]) => {
     const list = items.filter(it => it.sec === key); if (!list.length) return;
@@ -4531,6 +4533,14 @@ function vidScene(c, theme, lt, d, which, photos, set) {
   }
 }
 function vidPlan(set, items) {
+  // «وصلنا جديد» بكميات كبيرة: كل الأصناف، 4 بالمشهد، سريع ومحمّس
+  if (isNewSet(set) && items.length > 12) {
+    const list = sortedItems(items), sc = [{ kind: 'intro', d: 3.4 }];
+    for (let i = 0, k = 0; i < list.length; i += 4, k++) sc.push({ kind: 'grid', its: list.slice(i, i + 4), k, d: 2.6 });
+    sc.push({ kind: 'outro', d: 4 });
+    let t = 0; sc.forEach(x => { x.t = t; t += x.d; });
+    return { scenes: sc, T: t };
+  }
   const { heroes } = flyerPlan(items);
   const rest = sortedItems(items).filter(it => !heroes.includes(it)).sort((a, b) => (discPct(b.price, b.offer) || 0) - (discPct(a.price, a.offer) || 0));
   const pick = heroes.concat(rest).slice(0, 12);
@@ -4608,6 +4618,7 @@ function drawScene(c, V, s, lt) {
     withAlpha(c, ease(seg(lt, 0.3, 0.8)), () => poweredPill(c, V.albaro, 36, VH - 56, 1.7));
     return;
   }
+  if (s.kind === 'grid') return drawGridScene(c, V, s, lt);
   // product scene
   const it = s.it, S0 = OSEC_MAP[it.sec] || { name: '', tint: '#f7f2ee' }, im = imgs[it.barcode];
   c.fillStyle = FR.BG; c.fillRect(0, 0, VW, VH);
@@ -4658,6 +4669,35 @@ function drawScene(c, V, s, lt) {
     if (save > 0) withAlpha(c, ease(seg(lt, 1.1, 1.45)), () => pill(c, `وفّر ${num(save)} د.ع`, VW / 2, 1206, 32, 800, FR.GOLD, '#5e0a0b', 28, 60));
   }
 }
+// مشهد 4 أصناف مع بعض (لما الأصناف كتير)
+function drawGridScene(c, V, s, lt) {
+  const { theme, logo, mark, imgs, set } = V;
+  c.fillStyle = FR.BG; c.fillRect(0, 0, VW, VH);
+  if (theme === 'newyear') {
+    nightBg(c, VW, 250); nightStars(c, VW, 250, 13, lt + s.t, 40);
+    c.save(); c.beginPath(); c.rect(0, 0, VW, 250); c.clip(); fireworkShow(c, 300, 300, lt + s.t, 9, 2, [180, 60, 245, 125], 0.36); confettiFall(c, VW, 250, lt + s.t, 41, 18); c.restore();
+  } else { c.fillStyle = FR.RED; c.fillRect(0, 0, VW, 250); }
+  c.fillStyle = FR.GOLD; c.fillRect(0, 250, VW, 6);
+  if (theme === 'xmas' || theme === 'none') { c.save(); c.beginPath(); c.rect(0, 0, VW, 250); c.clip(); snowfall(c, VW, 250, lt + s.t, 41, 0.25); c.restore(); }
+  swingDecor(c, theme, lt + s.t, 'left');
+  if (logo) logoTile(c, logo, VW - 40 - 92, 62, 92, 98);
+  const ch = NEW_CHEERS[s.k % NEW_CHEERS.length];
+  txt(c, 'وصلنا جديد', VW - 40 - 92 - 22, 108, 62, 900, '#fff', 'right', 360);
+  txt(c, 'إلى المايا هايبر ماركت', VW - 40 - 92 - 22, 168, 26, 600, NY.G1, 'right', 380);
+  const g = 22, X = 40, Y = 292, cw = (VW - X * 2 - g) / 2, chh = 392;
+  s.its.forEach((it, j) => {
+    const col = j % 2, row = Math.floor(j / 2), x = VW - X - cw - col * (cw + g), y = Y + row * (chh + g), q = easeBack(seg(lt, 0.08 + j * 0.13, 0.5 + j * 0.13)), im = imgs[it.barcode];
+    withScale(c, x + cw / 2, y + chh / 2, q, () => {
+      c.save(); c.shadowColor = 'rgba(60,20,10,.14)'; c.shadowBlur = 24; c.shadowOffsetY = 8; c.fillStyle = '#fff'; rr(c, x, y, cw, chh, 26); c.fill(); c.restore();
+      c.save(); rr(c, x + 10, y + 10, cw - 20, chh - 20, 20); c.clip(); c.fillStyle = '#fff'; c.fillRect(x, y, cw, chh);
+      if (im) { const z = 0.96 + 0.05 * (lt / s.d); drawContain(c, im, x + 10 + (cw - 20) * (1 - z) / 2, y + 10 + (chh - 20) * (1 - z) / 2, (cw - 20) * z, (chh - 20) * z, false); } else noPhoto(c, mark, x + 10, y + 10, cw - 20, chh - 20);
+      c.restore();
+      newBadge(c, x + 44, y + 44, 34, -0.2);
+    });
+  });
+  withAlpha(c, ease(seg(lt, 0.7, 1.05)), () => pill(c, ch.join(' · '), VW / 2, 1150, 34, 900, FR.RED, '#fff', 30, 60));
+  withAlpha(c, ease(seg(lt, 0.9, 1.25)), () => txt(c, 'تعالوا شوفوا الجديد بالمايا هايبر ماركت', VW / 2, 1222, 24, 600, FR.GRAY, 'center', 640));
+}
 function drawVideoFrame(c, V, t, bufA, bufB) {
   const sc = V.scenes;
   let i = sc.findIndex(s => t < s.t + s.d); if (i < 0) i = sc.length - 1;
@@ -4678,7 +4718,7 @@ async function prepVideo(set, items) {
   const theme = offerTheme(set), logo = await loadImg('logo.png'), mark = await loadImg('mark.png'), albaro = await loadImg('albaro.png');
   if (isNewSet(set)) items = items.map(it => ({ ...it, _new: true, price: 0, offer: 0 }));
   const { scenes, T } = vidPlan(set, items);
-  const imgs = await itemImages(scenes.filter(s => s.it).map(s => s.it));
+  const imgs = await itemImages(scenes.flatMap(s => s.it ? [s.it] : s.its || []));
   const R = Math.random, styleSets = [['slide'], ['zoom'], ['circle'], ['slide', 'zoom'], ['circle', 'slide'], ['zoom', 'circle', 'slide']];
   const flakes = Array.from({ length: 70 }, () => ({ x: R() * VW, y: R() * VH, v: 40 + R() * 70, r: 2 + R() * 4, w: 0.6 + R(), p: R() * 6 }));
   const photos = await scenePhotos();
@@ -5163,9 +5203,17 @@ VIEWS.recv = async (v, soft) => {
 /* ---------- صنف من صورة بس: بتصير على أبيض وبتنحفظ على «وصلنا جديد» (بلا اسم ولا سعر) ---------- */
 let BG_WARNED = false;
 const bgWhy = e => e && e.message === 'MISSING' ? 'أداة الخلفية البيضاء مش مرفوعة على الموقع (ملف u2netp.onnx). ارفع ملفات التحديث.' : !navigator.onLine ? 'ما في نت لتنزل أداة الخلفية البيضاء أول مرة.' : 'ما زبطت أداة الخلفية البيضاء على هالجهاز: ' + String(e && e.message || e).slice(0, 80);
-async function saveWhiteItem(sid, cv, sec, i = 0) {
+// إذا أطراف الصورة كلها بيضاء، يعني خلفيتها بيضاء من قبل: ما في داعي نعيد نشتغل عليها
+function edgesWhite(cv) {
+  const N = 64, t = document.createElement('canvas'); t.width = t.height = N; const c = t.getContext('2d', { willReadFrequently: true });
+  c.drawImage(cv, 0, 0, N, N); const d = c.getImageData(0, 0, N, N).data; let w = 0, n = 0;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (x > 2 && x < N - 3 && y > 2 && y < N - 3) continue; const i = (y * N + x) * 4; n++; if (d[i] > 236 && d[i + 1] > 236 && d[i + 2] > 236) w++; }
+  return w / n > 0.92;
+}
+async function saveWhiteItem(sid, cv, sec, i = 0, ready = false) {
   let img = null;
-  try { const o = await cutOutWhite(cv); if (o) img = encodeUnder(o); } catch (e) { console.warn('bg', e); if (!BG_WARNED) { BG_WARNED = true; toast(bgWhy(e), 'bad'); } }
+  if (ready || edgesWhite(cv)) img = encodeUnder(padSquare(cv));
+  else try { const o = await cutOutWhite(cv); if (o) img = encodeUnder(o); } catch (e) { console.warn('bg', e); if (!BG_WARNED) { BG_WARNED = true; toast(bgWhy(e), 'bad'); } }
   if (!img) img = encodeUnder(padSquare(cv));
   const key = 'IMG-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase(), imgV = Date.now(), b = writeBatch(db);
   b.set(doc(db, 'offerImages', key), { img, v: imgV, by: S.user.uid, at: serverTimestamp() });
@@ -5217,15 +5265,15 @@ async function burstCamera(v, setId) {
 }
 
 /* ---------- إضافة صور كتير مرة وحدة: كل صورة بتصير على أبيض وبتنضاف صنف (بلا أسماء ولا أسعار) ---------- */
-function bulkPhotos(v, setId) {
+function bulkPhotos(v, setId, ready = false) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
-  inp.onchange = () => { const files = [...(inp.files || [])]; if (files.length) bulkRun(v, setId, files); };
+  inp.onchange = () => { const files = [...(inp.files || [])]; if (files.length) bulkRun(v, setId, files, ready); };
   inp.click();
 }
-async function bulkRun(v, setId, files) {
-  files = files.slice(0, 80);
+async function bulkRun(v, setId, files, ready = false) {
+  files = files.slice(0, 150);
   let stop = false, done = 0, sec = 'food';
-  const s = sheet(`${sheetHead('إضافة صور كتير')}<p class="mute" id="bkT" style="margin:-4px 0 8px">عم جهّز ${files.length} صورة… خلّي الصفحة مفتوحة.</p>
+  const s = sheet(`${sheetHead(ready ? 'إضافة صور جاهزة' : 'إضافة صور كتير')}<p class="mute" id="bkT" style="margin:-4px 0 8px">عم ضيف ${files.length} صورة… خلّي الصفحة مفتوحة.</p>
     <div class="bkbar"><span id="bkP"></span></div>
     <p class="fsec" style="margin:12px 0 6px;font-size:13px">القسم (لكل الصور، وفيك تغيّره لكل صنف بعدين)</p>
     <div class="chips" id="bkSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === sec ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
@@ -5239,7 +5287,7 @@ async function bulkRun(v, setId, files) {
   for (let i = 0; i < files.length && !stop; i++) {
     const cell = s.el.querySelector(`[data-i="${i}"]`);
     try {
-      const cv = await fileCanvas(files[i]); const img = await saveWhiteItem(sid, cv, sec, i); done++;
+      const cv = await fileCanvas(files[i]); const img = await saveWhiteItem(sid, cv, sec, i, ready); done++;
       if (cell) cell.innerHTML = `<img src="${img}" alt="">`;
     } catch (e) { if (cell) cell.innerHTML = `<small>ما انحفظت</small>`; console.warn('bulk', e); toast('ما انحفظت الصورة: ' + errMsg(e), 'bad'); }
     q('bkP').style.width = Math.round((i + 1) / files.length * 100) + '%';
