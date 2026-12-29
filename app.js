@@ -3546,10 +3546,12 @@ async function offerListView(v, soft) {
   if (S.offerSet) return offerSetView(v, soft);
   const M = OM();
   v.innerHTML = `<div class="page-h"><h2>${M.title}</h2><button class="btn sm" id="oNew">${ic('plus')} ${M.newBtn}</button></div>
-    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? `<button class="btn full rvgo2" id="oRecv">${ic('camera')} إضافة صنف (صورة وكود)</button>` + arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
+    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? `<button class="btn full" id="oBurst2" style="margin:0 0 8px">${ic('camera')} صوّر الأصناف ورا بعض</button><div class="row" style="gap:8px;margin:0 0 12px"><button class="btn line full" id="oRecv" style="margin:0">${ic('barcode')} صنف مع كود</button><button class="btn line full" id="oBulk2" style="margin:0">${ic('image')} صور من المعرض</button></div>` + arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
   v.querySelector('#oNew').onclick = () => offerSetForm(null, v);
   v.querySelector('#nlView')?.addEventListener('click', () => openOffersStaff('new'));
   v.querySelector('#oRecv')?.addEventListener('click', () => recvSheet(v));
+  v.querySelector('#oBulk2')?.addEventListener('click', () => bulkPhotos(v));
+  v.querySelector('#oBurst2')?.addEventListener('click', () => burstCamera(v));
 
   v.querySelector('#nlHide')?.addEventListener('click', async () => {
     if (!(await ask('إخفاء «وصلنا جديد» عن الزبائن؟', 'إخفاء', 'الدفعة بتضل محفوظة عندك وفيك تنشرها مرة تانية.'))) return;
@@ -3648,14 +3650,14 @@ function drawOfferSet(v, soft) {
     <div class="ohead"><div style="flex:1;min-width:0"><b>${esc(fresh ? (set.name || 'وصلنا جديد') : setLabel(set))}</b><span>${fresh ? newDates(set) : `من ${esc(iqDate(set.from))} لغاية ${esc(iqDate(set.to))}${set.name ? ' · ' + esc(set.name) : ''}`}</span></div><button class="icon-btn" id="oEdit" aria-label="تعديل">${ic('sliders')}</button></div>
     ${fresh ? `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>بالصور</small><b style="color:${withImg < all.length ? 'var(--red)' : 'inherit'}">${withImg}</b></div><div class="tile"><small>الأقسام</small><b>${new Set(all.map(it => it.sec)).size}</b></div></div>`
     : `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>متوسط الخصم</small><b>${avg}%</b></div><div class="tile"><small>تنبيهات</small><b style="color:${warn.length ? 'var(--red)' : 'inherit'}">${warn.length}</b></div></div>`}
-    <button class="btn full oadd" id="oAdd">${ic(fresh ? 'camera' : 'barcode')} ${fresh ? 'إضافة صنف (صورة وكود)' : 'إضافة صنف'}</button>
+    <button class="btn full oadd" id="oAdd">${ic(fresh ? 'camera' : 'barcode')} ${fresh ? 'إضافة صنف (صورة وكود)' : 'إضافة صنف'}</button>${fresh ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn line full" id="oBurst" style="margin:0">${ic('camera')} صوّر ورا بعض</button><button class="btn line full" id="oBulk" style="margin:0">${ic('image')} صور من المعرض</button></div>` : ''}
     <div class="chips lvchips" id="oSec"><button class="lvf ${sec === 'all' ? 'on' : ''}" data-s="all">الكل (${all.length})</button>${OSEC.map(s => `<button class="lvf ${sec === s[0] ? 'on' : ''}" data-s="${s[0]}">${s[1]} (${counts[s[0]]})</button>`).join('')}${warn.length ? `<button class="lvf ${sec === 'warn' ? 'on' : ''}" data-s="warn" style="color:var(--red)">تنبيهات (${warn.length})</button>` : ''}</div>
     <div class="list" id="oItems">${shown.map(it => {
       const bad = !fresh && it.offer >= it.price, loss = !fresh && it.cost && it.offer <= it.cost, margin = it.cost ? (fresh ? it.price : it.offer) - it.cost : null;
       return `<button class="oitem ${bad || loss ? 'bad' : ''}" data-it="${esc(it.id)}">${it.imgV ? `<span class="thumb" data-oimg="${esc(it.barcode)}" data-v="${esc(it.imgV)}"></span>` : `<span class="thumb none">${ic('camera')}</span>`}
         <span class="main"><span class="t">${it.hero ? `<span class="hero-star" aria-label="من أهم العروض">${ic('star')}</span>` : ''}${esc(it.name)}</span>
-        <span class="s"><span class="ltr">${esc(it.barcode)}</span> · ${esc((OSEC_MAP[it.sec] || {}).name || '')} · ${esc(it.unit)}</span>
-        <span class="s">${fresh ? `${!it.name ? '<span style="color:var(--red)">بدون اسم</span>' : ''}${it.byName && it.recv ? ' · صوّره ' + esc(it.byName) : ''}${!it.imgV ? ' · <span style="color:var(--red)">بدون صورة</span>' : ''}` : `<s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%`}${!fresh && margin != null ? ` · ربح ${num(margin)}` : ''}</span>
+        <span class="s">${it.nobc ? '' : `<span class="ltr">${esc(it.barcode)}</span> · `}${esc((OSEC_MAP[it.sec] || {}).name || '')}${fresh ? '' : ' · ' + esc(it.unit)}</span>
+        <span class="s">${fresh ? `${!it.name ? '<span>بلا اسم</span>' : ''}${it.byName && it.recv ? ' · صوّره ' + esc(it.byName) : ''}${!it.imgV ? ' · <span style="color:var(--red)">بدون صورة</span>' : ''}` : `<s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%`}${!fresh && margin != null ? ` · ربح ${num(margin)}` : ''}</span>
         ${bad ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض ليس أقل من السعر العادي</span>' : loss ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض أقل من سعر الشراء أو يساويه</span>' : ''}</span></button>`;
     }).join('') || `<div class="empty">${all.length ? 'لا توجد أصناف في هذا القسم' : 'لا توجد أصناف بعد. اضغط «إضافة صنف»'}</div>`}</div>
     ${all.length && fresh ? `<div class="card oout"><h3>${ic('star')} الفلاير والفيديو والنشر</h3>
@@ -3673,6 +3675,8 @@ function drawOfferSet(v, soft) {
   v.querySelector('#oBack').onclick = () => { stopOfferSub(); S.offerSet = null; S.offerData = null; VIEWS[OM().tab](v); };
   v.querySelector('#oEdit').onclick = () => offerSetForm(set, v);
   v.querySelector('#oAdd').onclick = () => fresh ? recvSheet(v, null, set.id) : offerItemForm(null, v);
+  v.querySelector('#oBulk')?.addEventListener('click', () => bulkPhotos(v, set.id));
+  v.querySelector('#oBurst')?.addEventListener('click', () => burstCamera(v, set.id));
   v.querySelector('#oSec').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { S.offerSec = b.dataset.s; drawOfferSet(v, true); } };
   v.querySelector('#oItems').onclick = e => { const b = e.target.closest('[data-it]'); if (b) { const it = items.find(x => x.id === b.dataset.it); if (it) fresh ? recvSheet(v, null, set.id, it) : offerItemForm(it, v); } };
   v.querySelector('#oFly')?.addEventListener('click', () => flyerPreview(set, all));
@@ -3923,7 +3927,7 @@ function cardBase(c, x, y, w, h) {
 }
 // بطاقة عمودية: الصورة فوق والسعر تحت (s = حجم الخط)
 function priceCard(c, it, im, x, y, w, h, s, mark) {
-  const bh = 85 * s, ih = h - bh, pad = 12 * s;
+  const bh = (it._new && !it.name ? 58 : 85) * s, ih = h - bh, pad = 12 * s;
   cardBase(c, x, y, w, h);
   c.save(); rr(c, x, y, w, h, 16); c.clip();
   c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x, y, w, ih);
@@ -3988,7 +3992,7 @@ function footerBar(c, set, h, page, albaro) {
   let lx = 48 + poweredPill(c, albaro, 48, y, 1) + 12;
   if (page) { c.fillStyle = '#fff'; c.beginPath(); c.arc(lx + 17, y, 17, 0, Math.PI * 2); c.fill(); txt(c, String(page), lx + 17, y + 1, 17, 900, FR.RED, 'center'); lx += 34 + 12; }
   const tr = FR.W - 48 - bw - 20;
-  const ft = isNewSet(set) ? (page ? 'متوفر الآن بالمايا هايبر ماركت' : 'وصلنا جديد · متوفر الآن بالمايا هايبر ماركت') : page ? 'الأسعار سارية حتى نفاد الكمية' : `العروض لغاية ${iqDate(set.to)} · الأسعار سارية حتى نفاد الكمية`;
+  const ft = isNewSet(set) ? (page ? 'تعالوا شوفوا الجديد بالمايا هايبر ماركت' : 'وصلنا جديد · تعالوا شوفوه بالمايا هايبر ماركت') : page ? 'الأسعار سارية حتى نفاد الكمية' : `العروض لغاية ${iqDate(set.to)} · الأسعار سارية حتى نفاد الكمية`;
   txt(c, ft, tr, y + 1, 14, 500, '#fbe3d6', 'right', tr - lx);
 }
 function newPage(k) {
@@ -4598,8 +4602,8 @@ function drawScene(c, V, s, lt) {
       withScale(c, VW / 2, 225, easeBack(seg(lt, 0.1, 0.6)), () => { if (logo) logoTile(c, logo, VW / 2 - 75, 145, 150, 160); });
       withAlpha(c, ease(seg(lt, 0.4, 0.9)), () => txt(c, 'المايا هايبر ماركت', VW / 2, 390, 70, 900, '#fff', 'center', 660));
       withAlpha(c, ease(seg(lt, 0.6, 1.0)), () => txt(c, 'AL-MAYA Hyper Market', VW / 2, 455, 28, 700, '#fbe3d6', 'center'));
-      withScale(c, VW / 2, 545, easeBack(seg(lt, 0.9, 1.4)), () => pill(c, fresh ? 'متوفر الآن · زورونا' : `العروض سارية لغاية ${iqDate(set.to)}`, VW / 2, 545, 32, 800, '#fff', FR.RED, 30));
-      withAlpha(c, ease(seg(lt, 1.3, 1.8)), () => txt(c, fresh ? 'وصلنا جديد بالمايا هايبر ماركت' : 'الأسعار سارية حتى نفاد الكمية', VW / 2, 625, 27, 500, '#fbe3d6', 'center'));
+      withScale(c, VW / 2, 545, easeBack(seg(lt, 0.9, 1.4)), () => pill(c, fresh ? 'تعالوا شوفوا الجديد' : `العروض سارية لغاية ${iqDate(set.to)}`, VW / 2, 545, 32, 800, '#fff', FR.RED, 30));
+      withAlpha(c, ease(seg(lt, 1.3, 1.8)), () => txt(c, fresh ? 'وصل جديد لعندنا · لا يفوتكم' : 'الأسعار سارية حتى نفاد الكمية', VW / 2, 625, 27, 500, '#fbe3d6', 'center'));
       withAlpha(c, ease(seg(lt, 1.7, 2.2)), () => txt(c, setSub(set), VW / 2, 700, 36, 800, accent, 'center', 640));
     }
     withAlpha(c, ease(seg(lt, 0.3, 0.8)), () => poweredPill(c, V.albaro, 36, VH - 56, 1.7));
@@ -4642,14 +4646,14 @@ function drawScene(c, V, s, lt) {
   });
   const noPrice = fresh && !(it.price > 0);
   withScale(c, VW / 2, 1100, easeBack(seg(lt, 0.65, 1.05)), () => {
-    if (noPrice) { const t = 'وصل جديد', tw0 = tw(c, t, 76, 900), W = tw0 + 90, H = 124; c.fillStyle = FR.RED; rr(c, VW / 2 - W / 2, 1100 - H / 2, W, H, 24); c.fill(); txt(c, t, VW / 2, 1104, 76, 900, '#fff', 'center'); return; }
+    if (noPrice) { const t = 'تعالوا شوفوه', tw0 = tw(c, t, 76, 900), W = tw0 + 90, H = 124; c.fillStyle = FR.RED; rr(c, VW / 2 - W / 2, 1100 - H / 2, W, H, 24); c.fill(); txt(c, t, VW / 2, 1104, 76, 900, '#fff', 'center'); return; }
     const pr = num(fresh ? it.price : it.offer), pw = tw(c, pr, 92, 900), cwid = tw(c, 'د.ع', 32, 800), W = pw + cwid + 74, H = 124;
     c.fillStyle = FR.RED; rr(c, VW / 2 - W / 2, 1100 - H / 2, W, H, 24); c.fill();
     txt(c, pr, VW / 2 + W / 2 - 30, 1103, 92, 900, '#fff', 'right'); txt(c, 'د.ع', VW / 2 - W / 2 + 26, 1112, 32, 800, '#fff', 'left');
   });
   if (fresh) {
     if (!noPrice) withAlpha(c, ease(seg(lt, 0.45, 0.8)), () => txt(c, `السعر لكل ${it.unit}`, VW / 2, 1005, 30, 500, FR.GRAY, 'center'));
-    withAlpha(c, ease(seg(lt, 1.1, 1.45)), () => pill(c, 'وصل حديثاً · جرّبه', VW / 2, 1206, 32, 800, FR.GOLD, '#5e0a0b', 28, 60));
+    withAlpha(c, ease(seg(lt, 1.1, 1.45)), () => pill(c, cheerOf(it).join(' · '), VW / 2, 1206, 30, 800, FR.GOLD, '#5e0a0b', 26, 60));
   } else {
     const save = it.price - it.offer;
     if (save > 0) withAlpha(c, ease(seg(lt, 1.1, 1.45)), () => pill(c, `وفّر ${num(save)} د.ع`, VW / 2, 1206, 32, 800, FR.GOLD, '#5e0a0b', 28, 60));
@@ -4868,11 +4872,17 @@ function newBadge(c, cx, cy, r, rot = 0) {
   txt(c, 'جديد', 0, r * 0.03, r * 0.48, 900, '#fff', 'center');
   c.restore();
 }
+// عبارات تشجيعية بدل السعر (كل صنف إله عبارة مختلفة)
+const NEW_CHEERS = [['تعالوا شوفوه', 'بالمايا هايبر ماركت'], ['وصل جديد لعندنا', 'لا يفوتكم'], ['شي جديد وحلو', 'تعالوا اكتشفوه'], ['جرّبوه قبل الكل', 'بالمايا هايبر ماركت'], ['بانتظاركم بالمايا', 'تعالوا شوفوا الجديد'], ['وصل هلّق', 'زورونا وشوفوه']];
+const NEW_TAGS = ['زورونا', 'تعالوا', 'لا يفوتكم', 'جديد'];
+const cheerIdx = it => { const t = String(it.barcode || it.name || ''); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
+const cheerOf = it => NEW_CHEERS[cheerIdx(it) % NEW_CHEERS.length];
 // سطر السعر لصنف جديد (سعر واحد بدون شطب)
 function newPriceRow(c, it, xl, xr, py, s) {
-  txt(c, 'وصل حديثاً', xr, py - 9 * s, 12 * s, 800, FR.RED, 'right');
-  txt(c, 'بالمايا هايبر ماركت', xr, py + 9 * s, 11 * s, 500, FR.GRAY, 'right');
-  if (!(it.price > 0)) { const t = 'متوفر الآن', ps = 16 * s, tagW = tw(c, t, ps, 900) + 30 * s, tagH = 34 * s, ty = py - tagH / 2 + 1; c.fillStyle = FR.RED; rr(c, xl, ty, tagW, tagH, 9 * s); c.fill(); txt(c, t, xl + tagW / 2, ty + tagH / 2 + 1, ps, 900, '#fff', 'center'); return; }
+  const ch = it.price > 0 ? ['وصل حديثاً', 'بالمايا هايبر ماركت'] : cheerOf(it), tagT = NEW_TAGS[cheerIdx(it) % NEW_TAGS.length];
+  txt(c, ch[0], xr, py - 9 * s, 13 * s, 800, FR.RED, 'right', xr - xl - 90 * s);
+  txt(c, ch[1], xr, py + 10 * s, 11 * s, 500, FR.GRAY, 'right', xr - xl - 90 * s);
+  if (!(it.price > 0)) { const t = tagT, ps = 16 * s, tagW = tw(c, t, ps, 900) + 30 * s, tagH = 34 * s, ty = py - tagH / 2 + 1; c.fillStyle = FR.RED; rr(c, xl, ty, tagW, tagH, 9 * s); c.fill(); txt(c, t, xl + tagW / 2, ty + tagH / 2 + 1, ps, 900, '#fff', 'center'); return; }
   const ps = 24 * s, cs = 11 * s, nw = tw(c, num(it.price), ps, 900), tagW = nw + tw(c, 'د.ع', cs, 700) + 28 * s, tagH = 36 * s, ty = py - tagH / 2 + 1;
   c.fillStyle = FR.RED; rr(c, xl, ty, tagW, tagH, 9 * s); c.fill();
   txt(c, num(it.price), xl + tagW - 11 * s, ty + tagH / 2 + 1, ps, 900, '#fff', 'right');
@@ -5023,7 +5033,7 @@ function recvSheet(v, keep, setId, item) {
   const edit = !!item;
   const s = sheet(`${sheetHead(edit ? 'تعديل الصنف' : 'إضافة صنف جديد')}<form id="fRV" novalidate>
     <p class="mute" style="margin:-4px 0 12px;font-size:13px">${edit ? 'فيك تغيّر الصورة أو الاسم أو القسم.' : 'صوّر الصنف وامسح الكود. البرنامج بيحط الصورة على أبيض وبيجيب الاسم لحاله. بلا أسعار.'}</p>
-    <label class="f"><span>الباركود</span><div class="row" style="gap:8px"><input class="in ltr" name="bc" inputmode="numeric" autocomplete="off" placeholder="امسحه بالكاميرا أو اكتبه" value="${esc(item?.barcode || '')}" ${edit ? 'readonly' : ''}>${edit ? '' : `<button type="button" class="icon-btn" id="rvScan" aria-label="مسح الباركود">${ic('camera')}</button>`}</div></label>
+    <label class="f"><span>الباركود</span><div class="row" style="gap:8px"><input class="in ltr" name="bc" inputmode="numeric" autocomplete="off" placeholder="${edit ? (item.nobc ? 'بدون كود' : '') : 'امسحه بالكاميرا أو اكتبه'}" value="${esc(item?.nobc ? '' : item?.barcode || '')}" ${edit ? 'readonly' : ''}>${edit ? '' : `<button type="button" class="icon-btn" id="rvScan" aria-label="مسح الباركود">${ic('camera')}</button>`}</div></label>
     <div id="rvHint"></div>
     <div class="rvph" id="rvPh" role="button" tabindex="0"><span class="rvempty">${ic('camera')}<b>صوّر الصنف</b><small>حطّه على طاولة وصوّره من قدّام، لحاله بالصورة</small></span></div>
     <div class="chips rvmode" id="rvMode" hidden><button type="button" class="chip pick on" data-m="w">خلفية بيضاء</button><button type="button" class="chip pick" data-m="o">الصورة الأصلية</button><button type="button" class="chip" data-m="r">${ic('camera')} صوّر من جديد</button></div>
@@ -5104,7 +5114,7 @@ function recvSheet(v, keep, setId, item) {
   f.bc.addEventListener('change', check); f.bc.addEventListener('blur', check);
   f.onsubmit = async e => {
     e.preventDefault(); const err = q('rvErr'); err.textContent = '';
-    const bc = latin(f.bc.value).trim(), name = f.nm.value.trim().slice(0, 80);
+    const bc = edit ? item.barcode : latin(f.bc.value).trim(), name = f.nm.value.trim().slice(0, 80);
     if (!okBarcode(bc)) return err.textContent = 'امسح الباركود أو اكتبه (أرقام أو حروف إنجليزية، 3 خانات على الأقل)';
     const img = mode === 'w' && white ? white : orig;
     if (!img && !(edit && item.imgV)) return err.textContent = 'صوّر الصنف أول';
@@ -5113,7 +5123,7 @@ function recvSheet(v, keep, setId, item) {
     try {
       const sid = await recvBatchId(setId), imgV = img ? Date.now() : item.imgV, b = writeBatch(db);
       if (img) b.set(doc(db, 'offerImages', bc), { img, v: imgV, by: S.user.uid, at: serverTimestamp() });
-      b.set(doc(db, 'newSets', sid, 'items', bc), { barcode: bc, name: name || (edit ? '' : prev?.name || ''), sec, unit: prev?.unit || 'قطعة', imgV, recv: true, by: edit ? item.by || S.user.uid : S.user.uid, byName: edit ? item.byName || '' : S.profile.name || '', addedAt: prev?.addedAt || Date.now(), updatedAt: serverTimestamp() }, { merge: true });
+      b.set(doc(db, 'newSets', sid, 'items', bc), { barcode: bc, ...(item?.nobc ? { nobc: true } : {}), name: name || (edit ? '' : prev?.name || ''), sec, unit: prev?.unit || 'قطعة', imgV, recv: true, by: edit ? item.by || S.user.uid : S.user.uid, byName: edit ? item.byName || '' : S.profile.name || '', addedAt: prev?.addedAt || Date.now(), updatedAt: serverTimestamp() }, { merge: true });
       b.update(doc(db, 'newSets', sid), { updatedAt: serverTimestamp() });
       await b.commit(); if (img) OIMG[bc + ':' + imgV] = img;
       toast(`انحفظ ${name || bc} على «وصلنا جديد» ✓`, 'good'); s.close(); if (!edit) recvSheet(v, { sec }, setId);
@@ -5133,18 +5143,111 @@ VIEWS.recv = async (v, soft) => {
   if (!soft || !v.querySelector('#rvList')) v.innerHTML = `<div class="page-h"><h2>استلام جديد</h2></div>
     <p class="mute" style="margin:-6px 0 12px">لما توصل بضاعة جديدة: امسح الكود وصوّر الصنف. الصنف بينضاف لحاله على «وصلنا جديد» بخلفية بيضاء.</p>
     <button class="btn full rvgo" id="rvGo">${ic('camera')} استلام صنف</button>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn line full" id="rvBurst" style="margin:0">${ic('camera')} صوّر ورا بعض</button><button class="btn line full" id="rvBulk" style="margin:0">${ic('image')} صور من المعرض</button></div>
     <p class="fsec" style="margin-top:18px">الأصناف على «وصلنا جديد» هلّق</p><div id="rvList"><div class="spin"></div></div>`;
   v.querySelector('#rvGo').onclick = () => recvSheet(v);
+  v.querySelector('#rvBulk').onclick = () => bulkPhotos(v);
+  v.querySelector('#rvBurst').onclick = () => burstCamera(v);
   let rows;
   try { const sid = await recvBatchId(); rows = rowsOf(await getDocs(collection(db, 'newSets', sid, 'items'))); }
   catch (e) { v.querySelector('#rvList').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
   if (S.tab !== 'recv') return;
   rows.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
   v.querySelector('#rvList').innerHTML = rows.length ? `<div class="list">${rows.slice(0, 60).map(r => `<div class="item wtrow"><span class="wtimg" data-oimg="${esc(r.barcode)}" data-v="${esc(r.imgV || 0)}"></span>
-      <span class="main"><span class="t">${esc(r.name || 'بدون اسم')}</span><span class="s ltr" style="text-align:right">${esc(r.barcode)}${r.byName ? ' · ' + esc(r.byName) : ''}</span></span></div>`).join('')}</div>`
+      <span class="main"><span class="t">${esc(r.name || 'صنف جديد')}</span><span class="s ltr" style="text-align:right">${esc(r.nobc ? '' : r.barcode)}${r.byName ? ' · ' + esc(r.byName) : ''}</span></span></div>`).join('')}</div>`
     : `<div class="empty">${ic('camera')}<p style="font-weight:800;font-size:17px;margin:8px 0 4px;color:var(--ink)">ما في أصناف لهلّق</p>اضغط «استلام صنف» لتبلّش.</div>`;
   offerThumbs(v);
 };
+
+/* ---------- صنف من صورة بس: بتصير على أبيض وبتنحفظ على «وصلنا جديد» (بلا اسم ولا سعر) ---------- */
+async function saveWhiteItem(sid, cv, sec, i = 0) {
+  let img = null;
+  try { const o = await cutOutWhite(cv); if (o) img = encodeUnder(o); } catch (e) { console.warn('bg', e); }
+  if (!img) img = encodeUnder(padSquare(cv));
+  const key = 'IMG-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase(), imgV = Date.now(), b = writeBatch(db);
+  b.set(doc(db, 'offerImages', key), { img, v: imgV, by: S.user.uid, at: serverTimestamp() });
+  b.set(doc(db, 'newSets', sid, 'items', key), { barcode: key, nobc: true, name: '', sec, unit: 'قطعة', imgV, recv: true, by: S.user.uid, byName: S.profile.name || '', addedAt: Date.now() + i, updatedAt: serverTimestamp() });
+  b.update(doc(db, 'newSets', sid), { updatedAt: serverTimestamp() });
+  await b.commit(); OIMG[key + ':' + imgV] = img; return img;
+}
+
+/* ---------- كاميرا ورا بعض: صوّر صنف ورا صنف، والشغل بيصير بالخلفية ---------- */
+async function burstCamera(v, setId) {
+  let stream = null, stop = false, sec = 'food', shot = 0, done = 0, queue = [], working = false, sid = null;
+  const s = sheet(`${sheetHead('صوّر ورا بعض')}<div class="bcam"><video playsinline muted autoplay></video><span class="bflash"></span><span class="bcount" id="bcC">0</span></div>
+    <div class="chips" id="bcSec" style="margin-top:8px">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === sec ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
+    <div class="bcrow"><button type="button" class="bshut" id="bcShot" aria-label="صوّر"><span></span></button></div>
+    <p class="mute" id="bcT" style="text-align:center;margin:0 0 6px;font-size:13px">حط الصنف قدّام الكاميرا واضغط الزر. كل صورة بتتحط على أبيض لحالها.</p>
+    <div class="bkgrid" id="bcG"></div>
+    <button type="button" class="btn full" id="bcDone" style="margin-top:12px">${ic('check')} خلصت</button>`, () => { stop = true; if (stream) stream.getTracks().forEach(t => t.stop()); });
+  const q = id => s.el.querySelector('#' + id), vid = s.el.querySelector('.bcam video');
+  q('bcSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; q('bcSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
+  const status = () => { q('bcC').textContent = shot; q('bcT').textContent = shot ? `صوّرت ${shot} · جاهز ${done}${queue.length || working ? ' · عم جهّز الباقي…' : ' ✓'}` : q('bcT').textContent; };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false });
+    vid.srcObject = stream; await vid.play();
+  } catch (e) { q('bcT').textContent = 'ما قدرت افتح الكاميرا. استعمل «صور كتير» واختار الصور من المعرض.'; q('bcShot').disabled = true; }
+  try { sid = await recvBatchId(setId); } catch (e) { q('bcT').textContent = errMsg(e); return; }
+  async function work() {
+    if (working) return; working = true;
+    while (queue.length && !stop) {
+      const { cv, i, cell, sc } = queue.shift(); status();
+      try { const img = await saveWhiteItem(sid, cv, sc, i); done++; cell.innerHTML = `<img src="${img}" alt="">`; } catch (e) { cell.innerHTML = '<small>ما زبطت</small>'; console.warn('burst', e); }
+      status(); await nextFrame();
+    }
+    working = false; status();
+  }
+  q('bcShot').onclick = () => {
+    if (!vid.videoWidth) return;
+    const cv = document.createElement('canvas'), k = Math.min(1, 2000 / Math.max(vid.videoWidth, vid.videoHeight)); cv.width = Math.round(vid.videoWidth * k); cv.height = Math.round(vid.videoHeight * k);
+    cv.getContext('2d').drawImage(vid, 0, 0, cv.width, cv.height);
+    const cell = document.createElement('div'); cell.className = 'bkc'; cell.innerHTML = `<img src="${cv.toDataURL('image/jpeg', 0.5)}" alt="" style="opacity:.45"><span class="spin bkspin"></span>`; q('bcG').prepend(cell);
+    s.el.querySelector('.bflash').classList.remove('on'); void s.el.offsetWidth; s.el.querySelector('.bflash').classList.add('on'); try { navigator.vibrate?.(30); } catch (e) {}
+    queue.push({ cv, i: shot, cell, sc: sec }); shot++; status(); work();
+  };
+  q('bcDone').onclick = async () => {
+    if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; q('bcShot').disabled = true;
+    if (queue.length || working) { q('bcT').textContent = 'لحظة، عم خلّص آخر الصور…'; while ((queue.length || working) && !stop) await sleep(300); }
+    s.close(); toast(`انضاف ${done} صنف على «وصلنا جديد» ✓`, 'good');
+    if (S.tab === 'recv') VIEWS.recv(v, true); else if (S.tab === 'arrivals' && !S.offerSet) VIEWS.arrivals(v);
+  };
+}
+
+/* ---------- إضافة صور كتير مرة وحدة: كل صورة بتصير على أبيض وبتنضاف صنف (بلا أسماء ولا أسعار) ---------- */
+function bulkPhotos(v, setId) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+  inp.onchange = () => { const files = [...(inp.files || [])]; if (files.length) bulkRun(v, setId, files); };
+  inp.click();
+}
+async function bulkRun(v, setId, files) {
+  files = files.slice(0, 80);
+  let stop = false, done = 0, sec = 'food';
+  const s = sheet(`${sheetHead('إضافة صور كتير')}<p class="mute" id="bkT" style="margin:-4px 0 8px">عم جهّز ${files.length} صورة… خلّي الصفحة مفتوحة.</p>
+    <div class="bkbar"><span id="bkP"></span></div>
+    <p class="fsec" style="margin:12px 0 6px;font-size:13px">القسم (لكل الصور، وفيك تغيّره لكل صنف بعدين)</p>
+    <div class="chips" id="bkSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === sec ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
+    <div class="bkgrid" id="bkG">${files.map((f, i) => `<div class="bkc" data-i="${i}"><span class="spin"></span></div>`).join('')}</div>
+    <button type="button" class="btn line full" id="bkStop" style="margin-top:12px">إيقاف</button>`, () => { stop = true; });
+  const q = id => s.el.querySelector('#' + id);
+  q('bkSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; q('bkSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
+  q('bkStop').onclick = () => { if (stop || done + 0 >= files.length) return s.close(); stop = true; q('bkStop').textContent = 'تمام'; };
+  let sid;
+  try { sid = await recvBatchId(setId); } catch (e) { q('bkT').textContent = errMsg(e); return; }
+  for (let i = 0; i < files.length && !stop; i++) {
+    const cell = s.el.querySelector(`[data-i="${i}"]`);
+    try {
+      const cv = await fileCanvas(files[i]); const img = await saveWhiteItem(sid, cv, sec, i); done++;
+      if (cell) cell.innerHTML = `<img src="${img}" alt="">`;
+    } catch (e) { if (cell) cell.innerHTML = `<small>ما زبطت</small>`; console.warn('bulk', e); }
+    q('bkP').style.width = Math.round((i + 1) / files.length * 100) + '%';
+    q('bkT').textContent = `جاهز ${done} من ${files.length}…`;
+    await nextFrame();
+  }
+  q('bkT').textContent = stop && done < files.length ? `وقّفت: انضاف ${done} صنف على «وصلنا جديد».` : `خلصت ✓ انضاف ${done} صنف على «وصلنا جديد» بخلفية بيضاء.`;
+  q('bkStop').textContent = 'تمام'; q('bkStop').classList.remove('line'); stop = true;
+  q('bkStop').onclick = () => { s.close(); if (S.tab === 'recv') VIEWS.recv(v, true); else if (S.tab === 'arrivals' && !S.offerSet) VIEWS.arrivals(v); };
+  toast(`انضاف ${done} صنف ✓`, 'good');
+}
 /* ---------------- view: all orders ---------------- */
 VIEWS.orders = async (v, soft) => {
   if (!can('orders')) return VIEWS.account(v);

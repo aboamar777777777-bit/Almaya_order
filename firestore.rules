@@ -211,8 +211,8 @@ service cloud.firestore {
         allow read: if can('offers') || can('recv');
         allow create, update: if can('offers') || (can('recv')
           && (resource == null
-            ? request.resource.data.keys().hasOnly(['barcode', 'name', 'sec', 'unit', 'imgV', 'recv', 'by', 'byName', 'addedAt', 'updatedAt'])
-            : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['barcode', 'name', 'sec', 'unit', 'imgV', 'recv', 'by', 'byName', 'addedAt', 'updatedAt']))
+            ? request.resource.data.keys().hasOnly(['barcode', 'nobc', 'name', 'sec', 'unit', 'imgV', 'recv', 'by', 'byName', 'addedAt', 'updatedAt'])
+            : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['barcode', 'nobc', 'name', 'sec', 'unit', 'imgV', 'recv', 'by', 'byName', 'addedAt', 'updatedAt']))
           && request.resource.data.name is string && request.resource.data.name.size() <= 80);
         allow delete: if can('offers');
       }
