@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سياسة الخصوصية والشروط · المايا هايبر ماركت</title>
+<meta name="description" content="سياسة الخصوصية وشروط البيع والتوصيل وسياسة الإرجاع لتطبيق المايا هايبر ماركت">
+<meta name="theme-color" content="#a61314">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f4f2;color:#1f1715;font:16px/1.75 Tajawal,system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:16px 20px;background:#fff;border-bottom:1px solid #ece6e3}
+header img{width:44px;height:44px;object-fit:contain}header b{display:block;font-size:17px;font-weight:900;color:#a61314}header small{color:#6e625e}
+nav{position:sticky;top:0;display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:#f7f4f2;z-index:2}
+nav a{flex:none;padding:7px 14px;border-radius:99px;border:1px solid #ece6e3;background:#fff;color:#1f1715;font-weight:700;text-decoration:none;font-size:14px}
+main{max-width:760px;margin:0 auto;padding:6px 16px 40px}
+section{background:#fff;border-radius:18px;padding:6px 18px 16px;margin-top:14px;scroll-margin-top:64px}
+h2{font-size:21px;margin:14px 0 4px;font-weight:900}h3{font-size:16px;margin:16px 0 4px;color:#a61314}p{margin:4px 0}ul{margin:4px 0;padding-inline-start:20px}
+.pupd{color:#6e625e;font-size:13px}
+.back{display:inline-block;margin-top:18px;color:#a61314;font-weight:700}
+footer{text-align:center;padding:20px;color:#9a8f8b;font-size:13px}footer a{color:inherit}
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="AL-MAYA"><div><b>المايا هايبر ماركت</b><small>سياسة الخصوصية والشروط</small></div></header>
+<nav><a href="#privacy">سياسة الخصوصية</a><a href="#terms">شروط البيع والتوصيل</a><a href="#returns">الإرجاع والاستبدال</a></nav>
+<main>
+  <section id="privacy"><h2>سياسة الخصوصية</h2><div id="dPrivacy">جاري التحميل…</div></section>
+  <section id="terms"><h2>شروط البيع والتوصيل</h2><div id="dTerms"></div></section>
+  <section id="returns"><h2>الإرجاع والاستبدال</h2><div id="dReturns"></div></section>
+  <a class="back" href="fresh.html">← ارجع للتطبيق</a>
+</main>
+<footer><a href="https://albaro-accounting-26c06.web.app" target="_blank" rel="noopener">Powered by ALBARO</a></footer>
+<script src="config.js"></script>
+<script type="module">
+import { initializeApp } from './firebase-sdk-13.js';
+import { initializeFirestore, memoryLocalCache, doc, getDoc } from './firebase-sdk-13.js';
+import { policyDocs } from './policy.js';
+const put = cat => { const D = policyDocs(cat || {}); document.getElementById('dPrivacy').innerHTML = D.privacy; document.getElementById('dTerms').innerHTML = D.terms; document.getElementById('dReturns').innerHTML = D.returns; if (location.hash) document.querySelector(location.hash)?.scrollIntoView(); };
+try {
+  const db = initializeFirestore(initializeApp(window.APP_CONFIG.firebase), { localCache: memoryLocalCache() });
+  const t = setTimeout(() => put({}), 6000);
+  const d = await getDoc(doc(db, 'catalog', 'fresh')); clearTimeout(t); put(d.exists() ? d.data() : {});
+} catch (e) { put({}); }
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 rules_version = '2';
-// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 9 (تحديث 13: السائقين، الكوبونات، تعديل الطلب، المخزون، الشكاوى، السجل)
+// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 11 (تحديث 16: تبويب وصلنا جديد)
 // انسخ هذا الملف كاملاً والصقه في: Firestore Database > Rules ثم اضغط Publish
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -155,7 +155,7 @@ service cloud.firestore {
     match /catalog/fresh {
       allow read: if true;
       allow write: if can('stock')
-        || (can('offers') && resource != null && onlyKeys(['flyers', 'flyersUntil', 'updatedAt', 'currency']))
+        || (can('offers') && resource != null && onlyKeys(['flyers', 'flyersUntil', 'newFlyers', 'newUntil', 'newFrom', 'newSetId', 'updatedAt', 'currency']))
         || (can('spaces') && resource != null && onlyKeys(['spaces', 'updatedAt', 'currency']));
     }
     // فهرس الأصناف والأبرز (عروض ومميّز): للمخزن
@@ -195,6 +195,13 @@ service cloud.firestore {
 
     // صانع العروض: أسعار الشراء سرية، يراها مسؤول العروض ومن عنده صلاحية العروض فقط
     match /offerSets/{id} {
+      allow read, write: if can('offers');
+      match /items/{bc} {
+        allow read, write: if can('offers');
+      }
+    }
+    // وصلنا جديد (تبويب لحاله، نفس صلاحية العروض)
+    match /newSets/{id} {
       allow read, write: if can('offers');
       match /items/{bc} {
         allow read, write: if can('offers');
@@ -291,7 +298,8 @@ service cloud.firestore {
     }
     match /freshOrders/{id} {
       allow create: if request.resource.data.keys().hasOnly(['status', 'createdAt', 'day', 'code', 'items', 'total', 'name', 'phone', 'address', 'note', 'payment', 'preorder', 'push',
-            'slot', 'area', 'deliveryFee', 'feeAuto', 'loc', 'gift', 'hasList', 'lc', 'usePts', 'ref', 'forDay', 'pickup', 'coupon', 'wheel'])
+            'slot', 'area', 'deliveryFee', 'feeAuto', 'loc', 'gift', 'hasList', 'lc', 'usePts', 'ref', 'forDay', 'pickup', 'coupon', 'wheel', 'donate'])
+        && request.resource.data.get('donate', 0) is int && request.resource.data.get('donate', 0) >= 0 && request.resource.data.get('donate', 0) <= 50
         && request.resource.data.get('forDay', '') is string && request.resource.data.get('forDay', '').size() <= 10
         && request.resource.data.get('pickup', false) is bool
         && (!('coupon' in request.resource.data) || (request.resource.data.coupon is map && request.resource.data.coupon.size() <= 2))
@@ -321,6 +329,9 @@ service cloud.firestore {
       allow get: if true;
       allow list: if isActive();
       allow update: if custUpdate()
+        || (isActive()
+          // شاشة القسم: تعليم الأسطر اللي انجهّزت
+          && onlyKeys(['prepDone', 'updatedAt']) && request.resource.data.prepDone is map && request.resource.data.prepDone.size() <= 150)
         || (isActive()
           && onlyKeys(['lastMsgAt', 'lastMsgFrom', 'lastMsgKind', 'photoAt'])
           && request.resource.data.lastMsgFrom == 'staff' && request.resource.data.lastMsgAt == request.time)
@@ -386,6 +397,45 @@ service cloud.firestore {
       allow create, update: if isActive()
         && request.resource.data.get('pts', 0) is number && request.resource.data.get('pts', 0) >= 0;
       allow delete: if isOwner();
+    }
+
+    // أسئلة الزبائن عن الأصناف: الزبون بيشوف سؤاله برقمه، والقائمة للموظفين بس
+    match /questions/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['item', 'pid', 'iname', 'q', 'name', 'st', 'at', 'push'])
+        && request.resource.data.item is string && request.resource.data.item.size() <= 60
+        && request.resource.data.pid is string && request.resource.data.pid.size() <= 40
+        && request.resource.data.iname is string && request.resource.data.iname.size() <= 120
+        && request.resource.data.q is string && request.resource.data.q.size() >= 3 && request.resource.data.q.size() <= 200
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.st == 'new' && request.resource.data.at == request.time
+        && (!('push' in request.resource.data) || request.resource.data.push is map);
+      allow get: if true;
+      allow list, update, delete: if isActive();
+    }
+    // أجوبة منشورة على صفحة الصنف + فهرس صغير للأصناف اللي إلها أسئلة وصور
+    match /qa/{item} {
+      allow read: if true;
+      allow write: if isActive();
+    }
+    match /pub/{id} {
+      allow read: if true;
+      allow write: if isActive();
+    }
+    // صور تقييم الزبائن: بتنزل بس بعد موافقة الموظف
+    match /reviews/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['item', 'pid', 'iname', 'oid', 'name', 'stars', 'text', 'img', 'st', 'at'])
+        && request.resource.data.item is string && request.resource.data.item.size() <= 60
+        && request.resource.data.pid is string && request.resource.data.pid.size() <= 40
+        && request.resource.data.iname is string && request.resource.data.iname.size() <= 120
+        && request.resource.data.oid is string && request.resource.data.oid.size() <= 40
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300
+        && request.resource.data.img is string && request.resource.data.img.size() <= 150000
+        && request.resource.data.st == 'pending' && request.resource.data.at == request.time;
+      allow get: if true;
+      allow list: if resource.data.st == 'ok' || isActive();
+      allow update, delete: if isActive();
     }
 
     // أصناف طلبها الزبائن (مش موجودة)

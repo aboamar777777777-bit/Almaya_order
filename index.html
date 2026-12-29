@@ -2,6 +2,29 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<script>
+/* 98: الرابط القصير بيفتح صفحة الزبائن، والموظفين بيضلّوا على تطبيقهم */
+(function () { try {
+  var q = location.search, h = location.hash, ls = localStorage, root = document.documentElement, done = false;
+  var stay = function () { if (done) return; done = true; ls.setItem('almaya-staff', '1'); root.style.visibility = ''; };
+  var go = function () { if (done) return; done = true; location.replace('fresh.html' + q + h); };
+  if (/[?&]staff\b/.test(q) || ls.getItem('almaya-staff')) return stay();
+  if ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone) return stay();
+  for (var i = 0; i < ls.length; i++) { var k = ls.key(i) || ''; if (/^almaya-(ring|enhance|pin|couriers|active|idle|chat-seen)/.test(k) || /^firebase:authUser/.test(k)) return stay(); }
+  root.style.visibility = 'hidden'; setTimeout(go, 1800);
+  var idb = window.indexedDB; if (!idb || !idb.databases) return go();
+  idb.databases().then(function (l) {
+    if (!(l || []).some(function (d) { return d.name === 'firebaseLocalStorageDb'; })) return go();
+    var r = idb.open('firebaseLocalStorageDb'); r.onerror = go;
+    r.onsuccess = function () { try {
+      var db = r.result; if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return go(); }
+      var g = db.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').getAll();
+      g.onsuccess = function () { db.close(); ((g.result || []).some(function (x) { return /^firebase:authUser/.test((x && x.fbase_key) || ''); })) ? stay() : go(); };
+      g.onerror = function () { db.close(); go(); };
+    } catch (e) { go(); } };
+  }, go);
+} catch (e) {} })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AL-MAYA Delivery</title>
 <meta name="theme-color" content="#ffffff">
@@ -10,6 +33,17 @@
 <meta name="apple-mobile-web-app-title" content="AL-MAYA">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
+<meta name="description" content="اطلب من المايا هايبر ماركت: لحوم، خضار، دلي، غذائية، حلويات ومنظفات لباب بيتك">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AL-MAYA Hyper Market">
+<meta property="og:title" content="المايا أونلاين · اطلب لباب بيتك">
+<meta property="og:description" content="لحوم طازة، خضرة، دلي، غذائية وحلويات من المايا هايبر ماركت. اطلب من تلفونك ومنوصّلك لباب البيت.">
+<meta property="og:image" content="https://aboamar777777777-bit.github.io/Almaya_order/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ar_IQ">
+<meta name="twitter:card" content="summary_large_image">
+
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -443,6 +477,42 @@ small.opt{font-size:12px}
 .updbar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:85;display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border:0;border-radius:16px;background:#1f1715;color:#fff;font:inherit;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 .adpick.tall{aspect-ratio:9/16;max-height:340px;width:auto;margin:0 auto 12px;display:flex}
 .adpick.tall img{width:100%;height:100%;object-fit:cover}
+
+/* ===== تحديث 14 ===== */
+.grid3{display:grid;grid-template-columns:1.3fr 1fr .8fr;gap:8px}
+.qrbox{display:inline-block;width:min(240px,70vw);padding:10px;border:1px solid var(--line);border-radius:18px;background:#fff}.qrbox svg{width:100%;height:auto;display:block}
+.inbx{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.inbx button{display:flex;align-items:center;gap:6px;flex:1;min-width:150px;height:44px;padding:0 12px;border:0;border-radius:14px;background:#fff4e5;color:#7a3d00;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;box-shadow:var(--sh)}
+.inbx button b{font-size:16px}
+.qcard,.rvcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.qcard .qh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.qcard .qh small{color:var(--mute);font-size:12px;flex:none}
+.qcard .qq{margin:6px 0 8px;padding:8px 10px;border-radius:10px;background:var(--bg);font-weight:700}
+.qcard .chips{margin-bottom:8px}.qcard .chip{font-size:12px}
+.rvcard{display:flex;gap:10px}.rvcard img,.rvcard .noimg{flex:none;width:110px;height:110px;object-fit:cover;border-radius:12px;background:var(--bg);display:grid;place-items:center;color:var(--mute);font-size:12px}
+.rvcard .rvt{flex:1;display:flex;flex-direction:column}.rvcard .rvt small{color:var(--mute)}.rvcard .rvt p{margin:4px 0 0;font-size:14px}.rvcard .actions{margin-top:auto}
+body.scrmode .nav,body.scrmode header.top,body.scrmode #appFoot,body.scrmode .seasonbar,body.scrmode #ringBar,body.scrmode .updbar{display:none!important}
+body.scrmode{background:#111}body.scrmode #view{padding:0;max-width:none}
+.scr{min-height:100vh;background:#111;color:#f4efed;padding:12px 14px 30px}
+.scrh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.scrh>b{display:flex;align-items:center;gap:6px;font-size:18px}
+.scrh .chips{flex:1}.scrh .chip{background:#222;color:#ddd;border-color:#333}.scrh .chip.on{background:var(--red);border-color:var(--red);color:#fff}
+.scrb{display:flex;gap:6px}.scrb .btn.line{background:#222;color:#eee;border-color:#444}
+#scrB{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.scard{background:#1d1d1d;border:2px solid #333;border-radius:18px;padding:12px}
+.scard.st-preparing{border-color:#c98a10}.scard.st-new{border-color:var(--red)}.scard.done{opacity:.45;border-color:#2d6b45}
+.sch{display:flex;align-items:center;gap:8px;margin-bottom:8px}.sch b{font-size:24px;direction:ltr}.sch span{font-weight:800;font-size:16px}.sch small{margin-inline-start:auto;color:#aaa}
+.sline{display:flex;align-items:center;gap:10px;width:100%;padding:10px;margin-top:6px;border:0;border-radius:12px;background:#262626;color:#f4efed;font:inherit;text-align:start;cursor:pointer}
+.sline .sq{flex:none;min-width:70px;font-size:26px;font-weight:900;line-height:1}.sline .sq small{display:block;font-size:12px;font-weight:700;color:#bbb}
+.sline .sn{flex:1;display:flex;flex-direction:column}.sline .sn b{font-size:18px}.sline .sn em{font-style:normal;color:#ffcf6b;font-weight:800;font-size:16px}
+.sline .sk{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid #555;display:grid;place-items:center}
+.sline.ok{background:#1e3a2a}.sline.ok .sk{background:#2fa35c;border-color:#2fa35c;color:#fff}.sline.ok .sn b{text-decoration:line-through;color:#9fc9ae}
+.snote{margin:8px 0 0;color:#ffcf6b;font-weight:700;display:flex;gap:6px;align-items:flex-start}
+.sempty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:80px 20px;color:#bbb;text-align:center}.sempty svg.i{width:48px;height:48px;color:#2fa35c}.sempty b{font-size:20px;color:#eee}
+
+/* ===== تحديث 15 ===== */
+.polink{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 14px;padding:10px 12px;border-radius:14px;background:var(--bg);font-size:13px}.polink b{flex:1 1 100%;word-break:break-all;font-size:12.5px}
+
+/* ===== تحديث 16: وصلنا جديد ===== */
+.nlwrap{display:flex;gap:8px;align-items:stretch;margin:0 0 12px}.nlwrap .btn{flex:none;width:auto}.nlive{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:start;margin:0;padding:12px 14px;border:1px solid #f0dfa6;background:#fffaf0;border-radius:16px;font:inherit;color:var(--ink);cursor:pointer}.nlive svg{width:22px;height:22px;color:#a8790a;flex:none}.nlive b{display:block;font-size:14.5px}.nlive small{color:var(--mute);font-size:12.5px}
 </style>
 </head>
 <body>

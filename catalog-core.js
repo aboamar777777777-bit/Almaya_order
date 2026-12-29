@@ -10,7 +10,7 @@ const NAME2KEY = { 'لحوم': 'meat', 'خضار': 'veg', 'خضرة': 'veg', 'د
 export const secsOf = cat => (cat && Array.isArray(cat.secs) && cat.secs.length ? cat.secs : DEFAULT_SECS);
 export const secByKey = (cat, k) => secsOf(cat).find(s => s.k === k) || null;
 export const worldOf = (cat, k) => (secByKey(cat, k) || {}).w || 'fresh';
-export const norm = s => String(s || '').toLowerCase().replace(/[أإآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[\u064B-\u0652ـ]/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
+export const norm = s => String(s || '').toLowerCase().replace(/[پ]/g, 'ب').replace(/[چ]/g, 'ج').replace(/[گک]/g, 'ك').replace(/[ڤ]/g, 'ف').replace(/[ی]/g, 'ي').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[أإآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[\u064B-\u0652ـ]/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
 export function secKeyFromName(cat, name) {
   const n = norm(name); if (!n) return '';
   const s = secsOf(cat).find(x => norm(x.n) === n || x.k === n); if (s) return s.k;
@@ -39,18 +39,29 @@ export function pack(it) {
   if (Number(it.expiry)) o.ex = Number(it.expiry);
   if (o.op && Number(it.offerFrom)) o.os = Number(it.offerFrom);
   if (o.op && Number(it.offerUntil)) o.oe = Number(it.offerUntil);
+  if (Number(it.tags)) o.ft = Number(it.tags) & 1023;
+  if (it.nutri) o.nu = String(it.nutri).slice(0, 200);
+  if (Number(it.arrived)) o.ar = Number(it.arrived);
+  if (Number(it.qa) > 0) o.qa = Math.min(99, Number(it.qa));
+  if (Number(it.rv) > 0) o.rv = Math.min(999, Number(it.rv));
   return o;
 }
 export function unpack(id, o, pid) {
   // العرض بتاريخ: قبل البداية أو بعد النهاية بيرجع السعر العادي لحاله
-  const td = Math.floor(Date.now() / 864e5), offOn = Number(o.op) > 0 && !(o.os && td < o.os) && !(o.oe && td > o.oe);
+  const td = dayNum(), offOn = Number(o.op) > 0 && !(o.os && td < o.os) && !(o.oe && td > o.oe);
   return { id, pid: pid || o.pid || '', name: o.n || '', sec: o.c || '', unit: o.u || 'قطعة', price: Number(o.p) || 0, step: Number(o.s) || 1, desc: o.d || '',
     inStock: !o.x, offer: offOn, offerPrice: Number(o.op) || 0, imgV: o.iv || null, barcode: o.bc || '', featured: !!o.f,
     created: Number(o.t) || 0, options: o.o || '', kit: o.k || '',
-    slaughter: Number(o.sd) || 0, origin: o.og || '', qty: o.qn != null ? Number(o.qn) : null, weight: Number(o.wt) || 0, expiry: Number(o.ex) || 0, offerFrom: Number(o.os) || 0, offerUntil: Number(o.oe) || 0 };
+    slaughter: Number(o.sd) || 0, origin: o.og || '', qty: o.qn != null ? Number(o.qn) : null, weight: Number(o.wt) || 0, expiry: Number(o.ex) || 0, offerFrom: Number(o.os) || 0, offerUntil: Number(o.oe) || 0,
+    tags: Number(o.ft) || 0, nutri: o.nu || '', arrived: Number(o.ar) || 0, qa: Number(o.qa) || 0, rv: Number(o.rv) || 0 };
 }
+// علامات الصحة والحساسية (تحديث 14): كل وحدة إلها رقم ثابت
+export const NUT_TAGS = [['nosugar', 'بلا سكر'], ['gf', 'بلا غلوتين'], ['veg', 'نباتي'], ['lowfat', 'قليل الدسم'], ['nolac', 'بلا لاكتوز'], ['org', 'عضوي'], ['diet', 'دايت'], ['nuts', 'فيه مكسرات'], ['spicy', 'حار']];
+export const tagsOf = it => NUT_TAGS.map((t, i) => (Number(it && it.tags) & (1 << i)) ? t : null).filter(Boolean);
+export const hasTag = (it, k) => { const i = NUT_TAGS.findIndex(t => t[0] === k); return i >= 0 && !!(Number(it && it.tags) & (1 << i)); };
 // اليوم كرقم (لشارة «جديد»)
-export const dayNum = (t = Date.now()) => Math.floor(t / 864e5);
+// اليوم حسب ساعة التلفون (بغداد)، مش حسب غرينتش: بين 12 و3 بالليل كان يطلع اليوم اللي قبل
+export const dayNum = (t = Date.now()) => Math.floor((t - new Date(t).getTimezoneOffset() * 6e4) / 864e5);
 export const isNew = (it, days = 14) => !!it.created && dayNum() - it.created <= days;
 // خيارات التقطيع: مجموعات مفصولة بـ ; وكل خيار بـ |
 export const DEFAULT_OPTS = { meat: 'مفروم|قطع|شرائح|كباب|كامل;مع دهن|بلا دهن' };
