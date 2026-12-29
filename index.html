@@ -513,6 +513,15 @@ body.scrmode{background:#111}body.scrmode #view{padding:0;max-width:none}
 
 /* ===== تحديث 16: وصلنا جديد ===== */
 .nlwrap{display:flex;gap:8px;align-items:stretch;margin:0 0 12px}.nlwrap .btn{flex:none;width:auto}.nlive{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:start;margin:0;padding:12px 14px;border:1px solid #f0dfa6;background:#fffaf0;border-radius:16px;font:inherit;color:var(--ink);cursor:pointer}.nlive svg{width:22px;height:22px;color:#a8790a;flex:none}.nlive b{display:block;font-size:14.5px}.nlive small{color:var(--mute);font-size:12.5px}
+
+/* ===== تحديث 17: استلام الأصناف بالكاميرا ===== */
+.rvph{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1/1;max-height:62vh;margin:4px 0 10px;border:2px dashed var(--line);border-radius:18px;background:#fff;overflow:hidden;cursor:pointer}
+.rvph img{width:100%;height:100%;object-fit:contain;background:#fff}
+.rvempty{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mute);text-align:center;padding:16px}.rvempty svg{width:44px;height:44px;color:var(--red)}.rvempty b{font-size:18px;color:var(--ink)}.rvempty small{font-size:13px}
+.rvbusy{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.82);text-align:center;padding:16px}.rvbusy .spin{margin:0}.rvbusy b{font-size:16px}.rvbusy small{color:var(--mute);font-size:12.5px}
+.rvmode{margin:0 0 6px}.rvmode[hidden]{display:none!important}.rvmode .chip[disabled]{opacity:.4}
+.rvgo{min-height:58px;font-size:17px}.nmsrc{font-weight:600;color:#a8790a;font-size:12px}.nmsug{margin:-4px 0 10px}.nmsug .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis}.offnote{margin:10px 0 0;text-align:center;font-size:10.5px;color:var(--mute)}.rvgo2{margin:0 0 12px}
+.wtrow{display:flex;align-items:center;gap:12px}.wtimg{flex:none;width:52px;height:52px;border-radius:12px;background:#fff;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center}.wtimg img{width:100%;height:100%;object-fit:contain}
 </style>
 </head>
 <body>

@@ -1,5 +1,6 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف + الإشعارات
-const CACHE = 'almaya-v19';
+const CACHE = 'almaya-v20';
+const ML_CACHE = 'almaya-ml-1'; // أداة شيل الخلفية: بتنزل مرة وحدة وبتضل محفوظة
 const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'install.html', 'catalog-core.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
   'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png', 'home-fresh.jpg', 'home-hall.jpg', 'xmas-tree.webp', 'sec-meat.jpg', 'sec-veg.jpg', 'sec-deli.jpg', 'sec-nuts.jpg', 'sec-food.jpg', 'sec-sweets.jpg', 'sec-clean.jpg'];
 
@@ -9,13 +10,17 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('almaya-fresh-img')).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ML_CACHE && !k.startsWith('almaya-fresh-img')).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (/\/(ort|models|ocr)\/[^/]+$/.test(url.pathname)) {
+    e.respondWith(caches.open(ML_CACHE).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(res => { if (res.ok) c.put(e.request, res.clone()); return res; }))));
+    return;
+  }
   const heavy = /firebase-sdk-[^/]*\.js$|xlsx-reader\.js$|zxing\.min\.js$|\.png$|\.jpg$|\.woff2$|\.webp$/.test(url.pathname);
   if (heavy) {
     // الملفات الكبيرة: من الكاش أولاً

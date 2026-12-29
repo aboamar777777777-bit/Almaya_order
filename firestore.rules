@@ -1,5 +1,5 @@
 rules_version = '2';
-// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 11 (تحديث 16: تبويب وصلنا جديد)
+// قواعد أمان تطبيق AL-MAYA للتوصيل · الإصدار 12 (تحديث 17: استلام الأصناف الجديدة بالكاميرا)
 // انسخ هذا الملف كاملاً والصقه في: Firestore Database > Rules ثم اضغط Publish
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -189,7 +189,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if (can('stock') || can('spaces') || can('offers'))
         && request.resource.data.img is string
-        && request.resource.data.img.size() < 900000;
+        && request.resource.data.img.size() < 1000000;
       allow delete: if can('stock') || can('spaces') || can('offers');
     }
 
@@ -200,21 +200,31 @@ service cloud.firestore {
         allow read, write: if can('offers');
       }
     }
-    // وصلنا جديد (تبويب لحاله، نفس صلاحية العروض)
+    // وصلنا جديد (تبويب لحاله، نفس صلاحية العروض) + موظف الاستلام (كود وصورة واسم وقسم بس، بدون أسعار)
     match /newSets/{id} {
-      allow read, write: if can('offers');
+      allow read: if can('offers') || can('recv');
+      allow create: if can('offers') || (can('recv') && request.resource.data.kind == 'new'
+        && request.resource.data.keys().hasOnly(['kind', 'name', 'from', 'to', 'theme', 'showLogo', 'label', 'sub', 'count', 'createdBy', 'createdByName', 'createdAt']));
+      allow update: if can('offers') || (can('recv') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt']));
+      allow delete: if can('offers');
       match /items/{bc} {
-        allow read, write: if can('offers');
+        allow read: if can('offers') || can('recv');
+        allow create, update: if can('offers') || (can('recv')
+          && (resource == null
+            ? request.resource.data.keys().hasOnly(['barcode', 'name', 'sec', 'unit', 'imgV', 'recv', 'by', 'byName', 'addedAt', 'updatedAt'])
+            : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['barcode', 'name', 'sec', 'unit', 'imgV', 'recv', 'by', 'byName', 'addedAt', 'updatedAt']))
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80);
+        allow delete: if can('offers');
       }
     }
     match /offerProducts/{bc} {
       allow read, write: if can('offers');
     }
     match /offerImages/{bc} {
-      allow read: if can('offers') || can('stock');
-      allow write: if can('offers')
+      allow read: if can('offers') || can('stock') || can('recv');
+      allow write: if (can('offers') || can('recv'))
         && request.resource.data.img is string
-        && request.resource.data.img.size() < 300000;
+        && request.resource.data.img.size() < 700000;
       allow delete: if can('offers');
     }
 

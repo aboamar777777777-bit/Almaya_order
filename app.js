@@ -109,6 +109,7 @@ const PERMS = [
   ['stock', 'إدارة منتجات الفريش والمخزون'],
   ['spaces', 'إدارة فرص الاستثمار والمهتمين'],
   ['offers', 'صانع العروض (الفلايرات وكشوف الأسعار)'],
+  ['recv', 'استلام الأصناف الجديدة (باركود وصورة، بدون أسعار)'],
   ['editOrders', 'تعديل الفواتير وحذفها'],
   ['users', 'إضافة حسابات المجهّزين وتجميدها'],
   ['chatMod', 'حذف الرسائل من المحادثة']
@@ -392,7 +393,7 @@ async function loadUsers(force) {
 const TAB_INFO = {
   home: ['الرئيسية', 'home'], new: ['فاتورة', 'plus'], mine: ['فواتيري', 'receipt'], orders: ['الفواتير', 'receipt'],
   reports: ['التقارير', 'chart'], customers: ['الزبائن', 'users'], chat: ['المحادثة', 'chat'], account: ['حسابي', 'user'],
-  fresh: ['الطلبات', 'basket'], stock: ['المخزون', 'box'], spaces: ['فرص الاستثمار', 'store'], offers: ['صانع العروض', 'tag'], arrivals: ['وصلنا جديد', 'star'], promo: ['الإعلانات', 'video'], dash: ['لوحة المايا', 'chart'], deliv: ['توصيلاتي', 'truck'], screen: ['شاشة القسم', 'store']
+  fresh: ['الطلبات', 'basket'], stock: ['المخزون', 'box'], spaces: ['فرص الاستثمار', 'store'], offers: ['صانع العروض', 'tag'], arrivals: ['وصلنا جديد', 'star'], recv: ['استلام جديد', 'camera'], promo: ['الإعلانات', 'video'], dash: ['لوحة المايا', 'chart'], deliv: ['توصيلاتي', 'truck'], screen: ['شاشة القسم', 'store']
 };
 function tabCandidates() {
   const T = [];
@@ -434,6 +435,7 @@ function tabCandidates() {
     if (can('spaces')) T.push('spaces');
     T.push('new', 'mine', 'account');
   }
+  if (can('recv') && !can('offers')) T.splice(T.includes('account') ? T.indexOf('account') : T.length, 0, 'recv');
   if (T.includes('fresh') && T.includes('account')) T.splice(T.indexOf('account'), 0, 'screen');
   return T;
 }
@@ -3533,7 +3535,7 @@ function offerThumbs(root) {
 /* ---------- two tabs share this engine: صانع العروض (offerSets) و وصلنا جديد (newSets) ---------- */
 const OMODES = {
   offers: { tab: 'offers', col: 'offerSets', fresh: false, icon: 'tag', title: 'صانع العروض', newBtn: 'عرض جديد', hint: 'أدخل أصناف العرض بالباركود والأسعار، ثم اطبع الفلاير وكشف تغيير الأسعار.', empty: 'لا توجد عروض بعد', emptyHint: 'اضغط «عرض جديد» وابدأ بإدخال الأصناف.', back: 'كل العروض' },
-  arrivals: { tab: 'arrivals', col: 'newSets', fresh: true, icon: 'star', title: 'وصلنا جديد', newBtn: 'دفعة جديدة', hint: 'أضف الأصناف اللي وصلت جديد بالباركود والسعر والصورة، واطبع فلاير «وصلنا جديد» وانشره للزبائن مع فيديو.', empty: 'لا توجد أصناف جديدة بعد', emptyHint: 'اضغط «دفعة جديدة» وابدأ بإضافة الأصناف اللي وصلت.', back: 'كل الدفعات' }
+  arrivals: { tab: 'arrivals', col: 'newSets', fresh: true, icon: 'star', title: 'وصلنا جديد', newBtn: 'دفعة جديدة', hint: 'صوّر الصنف وامسح الكود: الصورة بتصير على أبيض والاسم بيطلع لحاله. بلا أسعار. وبعدين اطبع الفلاير وانشره مع فيديو.', empty: 'لا توجد أصناف جديدة بعد', emptyHint: 'اضغط «دفعة جديدة» وابدأ بإضافة الأصناف اللي وصلت.', back: 'كل الدفعات' }
 };
 const OM = () => OMODES[S.oMode] || OMODES.offers;
 function enterOfferMode(m) { if (S.oMode !== m) { stopOfferSub(); S.offerSet = null; S.offerData = null; S.oMode = m; } }
@@ -3544,9 +3546,11 @@ async function offerListView(v, soft) {
   if (S.offerSet) return offerSetView(v, soft);
   const M = OM();
   v.innerHTML = `<div class="page-h"><h2>${M.title}</h2><button class="btn sm" id="oNew">${ic('plus')} ${M.newBtn}</button></div>
-    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
+    <p class="mute" style="margin:-6px 0 12px">${M.hint}</p>${M.fresh ? `<button class="btn full rvgo2" id="oRecv">${ic('camera')} إضافة صنف (صورة وكود)</button>` + arrivalsLiveCard() : ''}<div id="oList"><div class="spin"></div></div>`;
   v.querySelector('#oNew').onclick = () => offerSetForm(null, v);
   v.querySelector('#nlView')?.addEventListener('click', () => openOffersStaff('new'));
+  v.querySelector('#oRecv')?.addEventListener('click', () => recvSheet(v));
+
   v.querySelector('#nlHide')?.addEventListener('click', async () => {
     if (!(await ask('إخفاء «وصلنا جديد» عن الزبائن؟', 'إخفاء', 'الدفعة بتضل محفوظة عندك وفيك تنشرها مرة تانية.'))) return;
     const old = ((S.catalog || {}).newFlyers || []).map(f => f.id);
@@ -3644,14 +3648,14 @@ function drawOfferSet(v, soft) {
     <div class="ohead"><div style="flex:1;min-width:0"><b>${esc(fresh ? (set.name || 'وصلنا جديد') : setLabel(set))}</b><span>${fresh ? newDates(set) : `من ${esc(iqDate(set.from))} لغاية ${esc(iqDate(set.to))}${set.name ? ' · ' + esc(set.name) : ''}`}</span></div><button class="icon-btn" id="oEdit" aria-label="تعديل">${ic('sliders')}</button></div>
     ${fresh ? `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>بالصور</small><b style="color:${withImg < all.length ? 'var(--red)' : 'inherit'}">${withImg}</b></div><div class="tile"><small>الأقسام</small><b>${new Set(all.map(it => it.sec)).size}</b></div></div>`
     : `<div class="tiles t3"><div class="tile"><small>الأصناف</small><b>${all.length}</b></div><div class="tile"><small>متوسط الخصم</small><b>${avg}%</b></div><div class="tile"><small>تنبيهات</small><b style="color:${warn.length ? 'var(--red)' : 'inherit'}">${warn.length}</b></div></div>`}
-    <button class="btn full oadd" id="oAdd">${ic('barcode')} إضافة صنف</button>
+    <button class="btn full oadd" id="oAdd">${ic(fresh ? 'camera' : 'barcode')} ${fresh ? 'إضافة صنف (صورة وكود)' : 'إضافة صنف'}</button>
     <div class="chips lvchips" id="oSec"><button class="lvf ${sec === 'all' ? 'on' : ''}" data-s="all">الكل (${all.length})</button>${OSEC.map(s => `<button class="lvf ${sec === s[0] ? 'on' : ''}" data-s="${s[0]}">${s[1]} (${counts[s[0]]})</button>`).join('')}${warn.length ? `<button class="lvf ${sec === 'warn' ? 'on' : ''}" data-s="warn" style="color:var(--red)">تنبيهات (${warn.length})</button>` : ''}</div>
     <div class="list" id="oItems">${shown.map(it => {
       const bad = !fresh && it.offer >= it.price, loss = !fresh && it.cost && it.offer <= it.cost, margin = it.cost ? (fresh ? it.price : it.offer) - it.cost : null;
       return `<button class="oitem ${bad || loss ? 'bad' : ''}" data-it="${esc(it.id)}">${it.imgV ? `<span class="thumb" data-oimg="${esc(it.barcode)}" data-v="${esc(it.imgV)}"></span>` : `<span class="thumb none">${ic('camera')}</span>`}
         <span class="main"><span class="t">${it.hero ? `<span class="hero-star" aria-label="من أهم العروض">${ic('star')}</span>` : ''}${esc(it.name)}</span>
         <span class="s"><span class="ltr">${esc(it.barcode)}</span> · ${esc((OSEC_MAP[it.sec] || {}).name || '')} · ${esc(it.unit)}</span>
-        <span class="s">${fresh ? `<b style="color:var(--red)">${num(it.price)}</b> د.ع${!it.imgV ? ' · <span style="color:var(--red)">بدون صورة</span>' : ''}` : `<s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%`}${margin != null ? ` · ربح ${num(margin)}` : ''}</span>
+        <span class="s">${fresh ? `${!it.name ? '<span style="color:var(--red)">بدون اسم</span>' : ''}${it.byName && it.recv ? ' · صوّره ' + esc(it.byName) : ''}${!it.imgV ? ' · <span style="color:var(--red)">بدون صورة</span>' : ''}` : `<s>${num(it.price)}</s> ← <b style="color:var(--red)">${num(it.offer)}</b> · خصم ${discPct(it.price, it.offer)}%`}${!fresh && margin != null ? ` · ربح ${num(margin)}` : ''}</span>
         ${bad ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض ليس أقل من السعر العادي</span>' : loss ? '<span class="s" style="color:var(--red);font-weight:700">سعر العرض أقل من سعر الشراء أو يساويه</span>' : ''}</span></button>`;
     }).join('') || `<div class="empty">${all.length ? 'لا توجد أصناف في هذا القسم' : 'لا توجد أصناف بعد. اضغط «إضافة صنف»'}</div>`}</div>
     ${all.length && fresh ? `<div class="card oout"><h3>${ic('star')} الفلاير والفيديو والنشر</h3>
@@ -3668,9 +3672,9 @@ function drawOfferSet(v, soft) {
   S.refresh = () => drawOfferSet(v, true);
   v.querySelector('#oBack').onclick = () => { stopOfferSub(); S.offerSet = null; S.offerData = null; VIEWS[OM().tab](v); };
   v.querySelector('#oEdit').onclick = () => offerSetForm(set, v);
-  v.querySelector('#oAdd').onclick = () => offerItemForm(null, v);
+  v.querySelector('#oAdd').onclick = () => fresh ? recvSheet(v, null, set.id) : offerItemForm(null, v);
   v.querySelector('#oSec').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { S.offerSec = b.dataset.s; drawOfferSet(v, true); } };
-  v.querySelector('#oItems').onclick = e => { const b = e.target.closest('[data-it]'); if (b) { const it = items.find(x => x.id === b.dataset.it); if (it) offerItemForm(it, v); } };
+  v.querySelector('#oItems').onclick = e => { const b = e.target.closest('[data-it]'); if (b) { const it = items.find(x => x.id === b.dataset.it); if (it) fresh ? recvSheet(v, null, set.id, it) : offerItemForm(it, v); } };
   v.querySelector('#oFly')?.addEventListener('click', () => flyerPreview(set, all));
   v.querySelector('#oChg')?.addEventListener('click', () => priceListPdf(set, all, 'change'));
   v.querySelector('#oRst')?.addEventListener('click', () => priceListPdf(set, all, 'restore'));
@@ -3693,7 +3697,7 @@ function offerItemForm(it, v, keep) {
     <div class="chips" id="oiSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === it.sec ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
     <label class="f" style="margin-top:12px"><span>الوحدة</span><select class="in" name="un">${OUNITS.map(u => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
     ${fresh ? `<div class="row"><label class="f"><span>سعر الشراء (اختياري)</span><input class="in ltr" name="co" inputmode="decimal" value="${esc(it.cost || '')}" placeholder="لا يُطبع"></label>
-      <label class="f"><span>السعر للزبون</span><input class="in ltr" name="pr" inputmode="decimal" value="${esc(it.price || '')}" style="border-color:var(--red)"></label></div><input type="hidden" name="of" value="">`
+      <label class="f"><span>السعر (اختياري)</span><input class="in ltr" name="pr" inputmode="decimal" value="${esc(it.price || '')}" placeholder="بدون سعر"></label></div><input type="hidden" name="of" value="">`
     : `<div class="row3"><label class="f"><span>سعر الشراء</span><input class="in ltr" name="co" inputmode="decimal" value="${esc(it.cost || '')}" placeholder="لا يُطبع"></label>
       <label class="f"><span>سعر المبيع</span><input class="in ltr" name="pr" inputmode="decimal" value="${esc(it.price || '')}"></label>
       <label class="f"><span>سعر العرض</span><input class="in ltr" name="of" inputmode="decimal" value="${esc(it.offer || '')}" style="border-color:var(--red)"></label></div>`}
@@ -3746,7 +3750,7 @@ function offerItemForm(it, v, keep) {
   q('oiImg').onclick = () => q('oiFile').click();
   q('oiFile').onchange = async () => {
     const fl = q('oiFile').files[0]; if (!fl) return;
-    try { img = await drawImage(fl, 640, 640, 200000, 'pad'); removeImg = false; q('oiImg').innerHTML = `<img src="${img}" alt="">`; } catch (e) { toast('تعذّرت قراءة الصورة', 'bad'); }
+    try { img = await drawImage(fl, 1080, 1080, 520000, 'pad'); removeImg = false; q('oiImg').innerHTML = `<img src="${img}" alt="">`; } catch (e) { toast('تعذّرت قراءة الصورة', 'bad'); }
   };
   let scanStream = null, scanTimer = 0;
   function stopScan() { clearInterval(scanTimer); if (scanStream) scanStream.getTracks().forEach(t => t.stop()); scanStream = null; s.el.querySelector('.scanbox')?.remove(); }
@@ -3775,7 +3779,7 @@ function offerItemForm(it, v, keep) {
     const bc = latin(f.bc.value).trim(), name = f.nm.value.trim(), co = parseAmount(f.co.value), pr = parseAmount(f.pr.value), of = parseAmount(f.of.value);
     if (!okBarcode(bc)) return err.textContent = 'يرجى إدخال باركود صحيح (أرقام أو حروف إنجليزية، 3 خانات على الأقل)';
     if (!name) return err.textContent = 'يرجى إدخال اسم الصنف';
-    if (!(pr > 0)) return err.textContent = fresh ? 'يرجى إدخال السعر' : 'يرجى إدخال سعر المبيع';
+    if (!fresh && !(pr > 0)) return err.textContent = 'يرجى إدخال سعر المبيع';
     if (!fresh && !(of > 0)) return err.textContent = 'يرجى إدخال سعر العرض';
     const heroes = S.offerData.items.filter(x => x.hero && x.barcode !== bc).length;
     if (f.hr.checked && heroes >= 4) return err.textContent = 'يوجد 4 أصناف مميّزة. ألغِ واحداً منها أولاً.';
@@ -3785,9 +3789,9 @@ function offerItemForm(it, v, keep) {
       const b = writeBatch(db);
       if (img) { imgV = Date.now(); b.set(doc(db, 'offerImages', bc), { img, v: imgV, by: S.user.uid, at: serverTimestamp() }); OIMG[bc + ':' + imgV] = img; }
       const prev = S.offerData.items.find(x => x.barcode === bc);
-      const item = { barcode: bc, name, sec, unit: f.un.value, cost: co > 0 ? co : 0, price: pr, ...(fresh ? {} : { offer: of }), imgV: imgV || 0, hero: f.hr.checked, addedAt: prev?.addedAt || it.addedAt || Date.now(), by: S.user.uid, updatedAt: serverTimestamp() };
+      const item = { barcode: bc, name, sec, unit: f.un.value, cost: co > 0 ? co : 0, price: pr > 0 ? pr : 0, ...(fresh ? {} : { offer: of }), imgV: imgV || 0, hero: f.hr.checked, addedAt: prev?.addedAt || it.addedAt || Date.now(), by: S.user.uid, updatedAt: serverTimestamp() };
       b.set(doc(db, OM().col, set.id, 'items', bc), item);
-      b.set(doc(db, 'offerProducts', bc), { barcode: bc, name, sec, unit: item.unit, cost: item.cost, price: pr, ...(fresh ? {} : { offer: of }), imgV: item.imgV, updatedAt: serverTimestamp() }, { merge: true });
+      b.set(doc(db, 'offerProducts', bc), { barcode: bc, name, sec, unit: item.unit, cost: item.cost, ...(pr > 0 ? { price: pr } : {}), ...(fresh ? {} : { offer: of }), imgV: item.imgV, updatedAt: serverTimestamp() }, { merge: true });
       b.update(doc(db, OM().col, set.id), { updatedAt: serverTimestamp() });
       await b.commit();
       s.close();
@@ -3873,9 +3877,25 @@ function logoTile(c, logo, x, y, w, h) {
   c.save(); c.shadowColor = 'rgba(0,0,0,.2)'; c.shadowBlur = 18; c.shadowOffsetY = 6; c.fillStyle = '#fff'; rr(c, x, y, w, h, 20); c.fill(); c.restore();
   if (logo) drawContain(c, logo, x + 6, y + 6, w - 12, h - 12);
 }
+// بيقصّ الأبيض اللي حوالين الصنف لحتى يبين أقرب وأكبر بالبطاقة (بدون ما يصغّر الصورة)
+function trimWhite(im) {
+  if (!im) return im;
+  const W = im.width || im.naturalWidth, H = im.height || im.naturalHeight, k = Math.min(1, 220 / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+  const t = document.createElement('canvas'); t.width = w; t.height = h; const tc = t.getContext('2d', { willReadFrequently: true });
+  tc.fillStyle = '#fff'; tc.fillRect(0, 0, w, h); tc.drawImage(im, 0, 0, w, h);
+  const d = tc.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (d[i] < 236 || d[i + 1] < 236 || d[i + 2] < 236) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  if (x1 < 0) return im;
+  const m = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04);
+  x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > w * h * 0.9) return im;
+  const sx = x0 / k, sy = y0 / k, sw = (x1 - x0 + 1) / k, sh = (y1 - y0 + 1) / k, o = document.createElement('canvas');
+  o.width = Math.round(sw); o.height = Math.round(sh); const oc = o.getContext('2d'); oc.fillStyle = '#fff'; oc.fillRect(0, 0, o.width, o.height); oc.imageSmoothingQuality = 'high'; oc.drawImage(im, sx, sy, sw, sh, 0, 0, o.width, o.height);
+  return o;
+}
 async function itemImages(items) {
   const out = {};
-  await Promise.all(items.map(async it => { if (it.imgV) out[it.barcode] = await loadImg(await offerImg(it.barcode, it.imgV)); }));
+  await Promise.all(items.map(async it => { if (it.imgV) out[it.barcode] = trimWhite(await loadImg(await offerImg(it.barcode, it.imgV))); }));
   return out;
 }
 function noPhoto(c, mark, x, y, w, h) {
@@ -3907,13 +3927,13 @@ function priceCard(c, it, im, x, y, w, h, s, mark) {
   cardBase(c, x, y, w, h);
   c.save(); rr(c, x, y, w, h, 16); c.clip();
   c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x, y, w, ih);
-  if (im) { c.fillStyle = '#fff'; c.fillRect(x, y, w, ih); drawContain(c, im, x + 6, y + 6, w - 12, ih - 12, false); }
+  if (im) { c.fillStyle = '#fff'; c.fillRect(x, y, w, ih); drawContain(c, im, x + 4, y + 4, w - 8, ih - 8, false); }
   else noPhoto(c, mark, x, y, w, ih);
   c.restore();
   c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, y + 0.5, w - 1, h - 1, 16); c.stroke();
   if (it._new) newBadge(c, x + 12 + 27 * s, y + 12 + 27 * s, 27 * s, -0.18); else discBadge(c, it, x + 10 + 25 * s, y + 10 + 25 * s, 25 * s);
   const ny = y + ih + 24 * s, uw = tw(c, it.unit, 13 * s, 500);
-  txt(c, it.unit, x + pad, ny + 2, 13 * s, 500, FR.GRAY, 'left');
+  if (!it._new || it.price > 0) txt(c, it.unit, x + pad, ny + 2, 13 * s, 500, FR.GRAY, 'left');
   txt(c, it.name, x + w - pad, ny, 19 * s, 800, FR.INK, 'right', w - pad * 2 - uw - 8);
   (it._new ? newPriceRow : priceRow)(c, it, x + pad, x + w - pad, y + h - 29 * s, s);
 }
@@ -3923,13 +3943,13 @@ function priceCardH(c, it, im, x, y, w, h, s, mark) {
   cardBase(c, x, y, w, h);
   c.save(); rr(c, x, y, w, h, 16); c.clip();
   c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x + w - iw, y, iw, h);
-  if (im) { c.fillStyle = '#fff'; c.fillRect(x + w - iw, y, iw, h); drawContain(c, im, x + w - iw + 8, y + 8, iw - 16, h - 16, false); } else noPhoto(c, mark, x + w - iw, y, iw, h);
+  if (im) { c.fillStyle = '#fff'; c.fillRect(x + w - iw, y, iw, h); drawContain(c, im, x + w - iw + 5, y + 5, iw - 10, h - 10, false); } else noPhoto(c, mark, x + w - iw, y, iw, h);
   c.restore();
   c.strokeStyle = FR.LINE; c.lineWidth = 1; rr(c, x + 0.5, y + 0.5, w - 1, h - 1, 16); c.stroke();
   if (it._new) newBadge(c, x + w - iw + 12 + 27 * s, y + 12 + 27 * s, 27 * s, -0.18); else discBadge(c, it, x + w - iw + 10 + 25 * s, y + 10 + 25 * s, 25 * s);
   const xr = x + w - iw - pad, xl = x + pad, tw0 = xr - xl;
   txt(c, it.name, xr, y + pad + 16 * s, 24 * s, 800, FR.INK, 'right', tw0);
-  txt(c, it.unit, xr, y + pad + 44 * s, 14 * s, 500, FR.GRAY, 'right');
+  if (!it._new || it.price > 0) txt(c, it.unit, xr, y + pad + 44 * s, 14 * s, 500, FR.GRAY, 'right');
   const save = it.price - it.offer;
   if (it._new) txt(c, 'جديد بالمايا', xr, y + h / 2 + 10 * s, 17 * s, 800, FR.RED, 'right');
   else if (save > 0) txt(c, `وفّر ${num(save)} د.ع`, xr, y + h / 2 + 10 * s, 17 * s, 800, FR.RED, 'right');
@@ -3998,7 +4018,7 @@ async function renderFlyer(set, items, k = 2) {
   await loadFlyerFonts();
   const theme = offerTheme(set), logo = set.showLogo !== false ? await loadImg('logo.png') : null, mark = await loadImg('mark.png'), albaro = await loadImg('albaro.png');
   const fresh = isNewSet(set);
-  if (fresh) items = items.map(it => ({ ...it, _new: true }));
+  if (fresh) items = items.map(it => ({ ...it, _new: true, price: 0, offer: 0 }));
   const imgs = await itemImages(items);
   const { pages, heroes } = flyerPlan(items, fresh);
   const out = [];
@@ -4157,8 +4177,8 @@ async function priceListPdf(set, items, kind) {
 }
 function priceCsv(set, items) {
   if (isNewSet(set)) {
-    const r = [['الباركود', 'الصنف', 'القسم', 'الوحدة', 'سعر الشراء', 'السعر', 'صورة'].map(csvq).join(',')]
-      .concat(sortedItems(items).map(it => [it.barcode, it.name, (OSEC_MAP[it.sec] || {}).name, it.unit, it.cost || '', it.price, it.imgV ? 'نعم' : 'لا'].map(csvq).join(',')));
+    const r = [['الباركود', 'الصنف', 'القسم', 'صورة'].map(csvq).join(',')]
+      .concat(sortedItems(items).map(it => [it.barcode, it.name, (OSEC_MAP[it.sec] || {}).name, it.imgV ? 'نعم' : 'لا'].map(csvq).join(',')));
     return downloadText(r.join('\r\n'), `AL-MAYA-new-items-${fileStamp(set)}.csv`);
   }
   const rows = [['الباركود', 'الصنف', 'القسم', 'الوحدة', 'سعر الشراء', 'سعر المبيع', 'سعر العرض', 'نسبة الخصم'].map(csvq).join(',')]
@@ -4172,12 +4192,15 @@ async function publishFlyer(set, items) {
   if (!(await ask(fresh ? 'نشر «وصلنا جديد» للزبائن؟' : 'نشر الفلاير بصفحة العروض؟', 'نشر', fresh ? 'بيطلع للزبون قسم «وصلنا جديد» لحاله (العروض الحالية ما بتتغيّر)' + (set.to ? '، وبيختفي تلقائياً بعد ' + iqDate(set.to) + '.' : '، وبيضل ظاهر لحد ما تخفيه أو تنشر دفعة جديدة.') : 'ستُستبدل صفحات العروض الحالية بصفحات هذا العرض، وتختفي تلقائياً بعد ' + iqDate(set.to) + '.'))) return;
   const t = sheet(`${sheetHead('جاري النشر')}<p id="pubT">تجهيز الصفحات...</p><div class="spin"></div>`);
   try {
-    const pages = await renderFlyer(set, items, 1.4);
+    const pages = await renderFlyer(set, items, 2);
     const added = [];
     for (let i = 0; i < pages.length; i++) {
       t.el.querySelector('#pubT').textContent = `رفع صفحة ${i + 1} من ${pages.length}...`;
-      let q = 0.85, img = pages[i].toDataURL('image/jpeg', q);
-      while (img.length > 850000 && q > 0.4) { q -= 0.1; img = pages[i].toDataURL('image/jpeg', q); }
+      let cv = pages[i], q = 0.9, img = cv.toDataURL('image/jpeg', q);
+      for (let t = 0; img.length > 960000 && t < 12; t++) {
+        if (q > 0.62) q -= 0.07; else { const sm = document.createElement('canvas'); sm.width = Math.round(cv.width * 0.88); sm.height = Math.round(cv.height * 0.88); const sc = sm.getContext('2d'); sc.imageSmoothingQuality = 'high'; sc.drawImage(cv, 0, 0, sm.width, sm.height); cv = sm; q = 0.8; }
+        img = cv.toDataURL('image/jpeg', q);
+      }
       const id = newId('f'), v = Date.now();
       await setDoc(doc(db, 'media', id), { img, v, kind: 'flyer', by: S.user.uid, at: serverTimestamp() });
       added.push({ id, v });
@@ -4617,13 +4640,15 @@ function drawScene(c, V, s, lt) {
     txt(c, lab, x0, 1005, 30, 500, FR.GRAY, 'right'); txt(c, old, x0 - wl, 1005, 32, 700, FR.GRAY, 'right'); txt(c, unit, x0 - wl - wo, 1007, 26, 500, FR.GRAY, 'right');
     c.strokeStyle = FR.RED; c.lineWidth = 3; c.beginPath(); c.moveTo(x0 - wl - wo - 4, 1007); c.lineTo(x0 - wl + 4, 1003); c.stroke();
   });
+  const noPrice = fresh && !(it.price > 0);
   withScale(c, VW / 2, 1100, easeBack(seg(lt, 0.65, 1.05)), () => {
+    if (noPrice) { const t = 'وصل جديد', tw0 = tw(c, t, 76, 900), W = tw0 + 90, H = 124; c.fillStyle = FR.RED; rr(c, VW / 2 - W / 2, 1100 - H / 2, W, H, 24); c.fill(); txt(c, t, VW / 2, 1104, 76, 900, '#fff', 'center'); return; }
     const pr = num(fresh ? it.price : it.offer), pw = tw(c, pr, 92, 900), cwid = tw(c, 'د.ع', 32, 800), W = pw + cwid + 74, H = 124;
     c.fillStyle = FR.RED; rr(c, VW / 2 - W / 2, 1100 - H / 2, W, H, 24); c.fill();
     txt(c, pr, VW / 2 + W / 2 - 30, 1103, 92, 900, '#fff', 'right'); txt(c, 'د.ع', VW / 2 - W / 2 + 26, 1112, 32, 800, '#fff', 'left');
   });
   if (fresh) {
-    withAlpha(c, ease(seg(lt, 0.45, 0.8)), () => txt(c, `السعر لكل ${it.unit}`, VW / 2, 1005, 30, 500, FR.GRAY, 'center'));
+    if (!noPrice) withAlpha(c, ease(seg(lt, 0.45, 0.8)), () => txt(c, `السعر لكل ${it.unit}`, VW / 2, 1005, 30, 500, FR.GRAY, 'center'));
     withAlpha(c, ease(seg(lt, 1.1, 1.45)), () => pill(c, 'وصل حديثاً · جرّبه', VW / 2, 1206, 32, 800, FR.GOLD, '#5e0a0b', 28, 60));
   } else {
     const save = it.price - it.offer;
@@ -4648,7 +4673,7 @@ function drawVideoFrame(c, V, t, bufA, bufB) {
 async function prepVideo(set, items) {
   await loadFlyerFonts();
   const theme = offerTheme(set), logo = await loadImg('logo.png'), mark = await loadImg('mark.png'), albaro = await loadImg('albaro.png');
-  if (isNewSet(set)) items = items.map(it => ({ ...it, _new: true }));
+  if (isNewSet(set)) items = items.map(it => ({ ...it, _new: true, price: 0, offer: 0 }));
   const { scenes, T } = vidPlan(set, items);
   const imgs = await itemImages(scenes.filter(s => s.it).map(s => s.it));
   const R = Math.random, styleSets = [['slide'], ['zoom'], ['circle'], ['slide', 'zoom'], ['circle', 'slide'], ['zoom', 'circle', 'slide']];
@@ -4847,6 +4872,7 @@ function newBadge(c, cx, cy, r, rot = 0) {
 function newPriceRow(c, it, xl, xr, py, s) {
   txt(c, 'وصل حديثاً', xr, py - 9 * s, 12 * s, 800, FR.RED, 'right');
   txt(c, 'بالمايا هايبر ماركت', xr, py + 9 * s, 11 * s, 500, FR.GRAY, 'right');
+  if (!(it.price > 0)) { const t = 'متوفر الآن', ps = 16 * s, tagW = tw(c, t, ps, 900) + 30 * s, tagH = 34 * s, ty = py - tagH / 2 + 1; c.fillStyle = FR.RED; rr(c, xl, ty, tagW, tagH, 9 * s); c.fill(); txt(c, t, xl + tagW / 2, ty + tagH / 2 + 1, ps, 900, '#fff', 'center'); return; }
   const ps = 24 * s, cs = 11 * s, nw = tw(c, num(it.price), ps, 900), tagW = nw + tw(c, 'د.ع', cs, 700) + 28 * s, tagH = 36 * s, ty = py - tagH / 2 + 1;
   c.fillStyle = FR.RED; rr(c, xl, ty, tagW, tagH, 9 * s); c.fill();
   txt(c, num(it.price), xl + tagW - 11 * s, ty + tagH / 2 + 1, ps, 900, '#fff', 'right');
@@ -4861,6 +4887,264 @@ function nyCoverScene(c, set, W, top, H) {
   confetti(c, W, top + sky * 0.2, top + sky * 0.75, 40, 5);
   skyline(c, W, base, Math.min(150, sky * 0.26), 4);
 }
+
+/* ---------------- استلام الأصناف الجديدة: باركود + صورة بخلفية بيضاء (بدون أسعار) ---------------- */
+const canRecv = () => can('recv') || can('offers');
+
+// شيل الخلفية على التلفون نفسه: نموذج U²-Net الصغير (Apache-2.0) عبر ONNX Runtime Web (MIT). بينزل مرة وحدة وبينحفظ.
+let BGM = null;
+function bgModel() {
+  if (!BGM) BGM = (async () => {
+    const ort = await import('./ort/ort.wasm.min.mjs');
+    ort.env.wasm.wasmPaths = new URL('./ort/', location.href).href;
+    ort.env.wasm.numThreads = 1;
+    const sess = await ort.InferenceSession.create(new URL('./models/u2netp.onnx', location.href).href, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    return { ort, sess };
+  })().catch(e => { BGM = null; throw e; });
+  return BGM;
+}
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+async function fileCanvas(file, max = 2000) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { const url = URL.createObjectURL(file); try { src = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); } finally { setTimeout(() => URL.revokeObjectURL(url), 3000); } }
+  const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, max / Math.max(w0, h0));
+  const cv = document.createElement('canvas'); cv.width = Math.round(w0 * k); cv.height = Math.round(h0 * k);
+  const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(src, 0, 0, cv.width, cv.height); src.close?.();
+  return cv;
+}
+function encodeUnder(cv, maxLen = 520000) {
+  const fmt = WEBP_OK() ? 'image/webp' : 'image/jpeg'; let q = 0.92, out = '';
+  for (let t = 0; t < 9; t++) { out = cv.toDataURL(fmt, q); if (out.length < maxLen) break; q -= 0.07; }
+  return out;
+}
+// الصورة الأصلية كاملة داخل مربع أبيض (بدون قص)
+function padSquare(cv, S2 = 1080) {
+  const o = document.createElement('canvas'); o.width = o.height = S2; const c = o.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, S2, S2); const k = Math.min(S2 / cv.width, S2 / cv.height) * 0.94;
+  c.imageSmoothingQuality = 'high'; c.drawImage(cv, (S2 - cv.width * k) / 2, (S2 - cv.height * k) / 2, cv.width * k, cv.height * k); return o;
+}
+// بيرجع مربع 640 أبيض والصنف بالنص مع ظل خفيف، أو null إذا ما لقى صنف واضح
+async function cutOutWhite(cv) {
+  const { ort, sess } = await bgModel(), N = 320;
+  const t = document.createElement('canvas'); t.width = t.height = N; const tc = t.getContext('2d', { willReadFrequently: true });
+  tc.drawImage(cv, 0, 0, N, N); const px = tc.getImageData(0, 0, N, N).data;
+  let mx = 1; for (let i = 0; i < px.length; i += 4) mx = Math.max(mx, px[i], px[i + 1], px[i + 2]);
+  const MEAN = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225], NN = N * N, data = new Float32Array(3 * NN);
+  for (let p = 0, i = 0; p < NN; p++, i += 4) for (let ch = 0; ch < 3; ch++) data[ch * NN + p] = (px[i + ch] / mx - MEAN[ch]) / SD[ch];
+  const out = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, N, N]) });
+  const m = out[sess.outputNames[0]].data; let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < NN; i++) { if (m[i] < lo) lo = m[i]; if (m[i] > hi) hi = m[i]; }
+  const mask = tc.createImageData(N, N); let x0 = N, y0 = N, x1 = -1, y1 = -1, on = 0;
+  for (let p = 0; p < NN; p++) {
+    const a = Math.max(0, Math.min(1, ((m[p] - lo) / (hi - lo + 1e-8) - 0.12) / 0.7));
+    mask.data[p * 4 + 3] = Math.round(a * 255);
+    if (a > 0.5) { on++; const x = p % N, y = (p / N) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (on < NN * 0.01) return null;
+  tc.putImageData(mask, 0, 0);
+  const W = cv.width, H = cv.height, cut = document.createElement('canvas'); cut.width = W; cut.height = H;
+  const cc = cut.getContext('2d'); cc.drawImage(cv, 0, 0); cc.globalCompositeOperation = 'destination-in'; cc.imageSmoothingQuality = 'high'; cc.drawImage(t, 0, 0, W, H);
+  const bx = x0 / N * W, by = y0 / N * H, bw = (x1 - x0 + 1) / N * W, bh = (y1 - y0 + 1) / N * H;
+  const S2 = 1080, o = document.createElement('canvas'); o.width = o.height = S2; const oc = o.getContext('2d');
+  oc.fillStyle = '#fff'; oc.fillRect(0, 0, S2, S2);
+  const k = Math.min(S2 * 0.84 / bw, S2 * 0.84 / bh, 2.2), dx = S2 / 2 - (bx + bw / 2) * k, dy = S2 / 2 - (by + bh / 2) * k;
+  oc.save(); oc.shadowColor = 'rgba(40,25,20,.2)'; oc.shadowBlur = 40; oc.shadowOffsetY = 20; oc.imageSmoothingQuality = 'high'; oc.drawImage(cut, dx, dy, W * k, H * k); oc.restore();
+  return o;
+}
+
+/* ---------- اسم الصنف لحاله: من أصنافكم ← من العروض السابقة ← قاعدة Open Food Facts المجانية ← من الكتابة بالصورة ---------- */
+const NAME_CACHE = {};
+async function nameFromCatalog(bc) {
+  try {
+    if (!S.cat && typeof startCatalog === 'function') startCatalog();
+    if (!S.cat) return '';
+    await Promise.race([S.cat.ensureAll(), sleep(7000)]);
+    const it = S.cat.byBarcode(bc); return it ? it.name || '' : '';
+  } catch (e) { return ''; }
+}
+async function nameFromOFF(bc) {
+  if (!/^\d{8,14}$/.test(bc)) return '';
+  try {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000);
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${bc}.json?fields=product_name_ar,product_name,product_name_en,brands&app_name=AL-MAYA&app_version=17`, { signal: ac.signal });
+    clearTimeout(t); if (!r.ok) return '';
+    const j = await r.json(), p = j && j.product; if (!p || j.status === 0) return '';
+    let n = (p.product_name_ar || p.product_name || p.product_name_en || '').trim(); const br = String(p.brands || '').split(',')[0].trim();
+    if (n && br && !n.toLowerCase().includes(br.toLowerCase())) n = `${n} ${br}`;
+    return n.slice(0, 80);
+  } catch (e) { return ''; }
+}
+async function nameForBarcode(bc) {
+  if (NAME_CACHE[bc]) return NAME_CACHE[bc];
+  let n = await nameFromCatalog(bc), src = 'cat';
+  if (!n && can('offers')) { try { const d = await getDoc(doc(db, 'offerProducts', bc)); n = d.exists() ? d.data().name || '' : ''; src = 'off-old'; } catch (e) {} }
+  if (!n) { n = await nameFromOFF(bc); src = 'off'; }
+  return n ? (NAME_CACHE[bc] = { n, src }) : null;
+}
+// قراءة الكتابة من الصورة (عربي وإنجليزي) على التلفون نفسه
+let OCRW = null;
+function ocrWorker() {
+  if (!OCRW) OCRW = (async () => {
+    const T = await import('./ocr/tesseract.esm.min.js'), base = new URL('./ocr/', location.href).href;
+    const w = await (T.default || T).createWorker(['ara', 'eng'], 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false });
+    await w.setParameters({ tessedit_pageseg_mode: '3', user_defined_dpi: '300' }); return w;
+  })().catch(e => { OCRW = null; throw e; });
+  return OCRW;
+}
+async function namesFromPhoto(cv) {
+  const w = await ocrWorker(), k = Math.min(1.5, 1800 / Math.max(cv.width, cv.height));
+  const prep = inv => { const c2 = document.createElement('canvas'); c2.width = Math.round(cv.width * k); c2.height = Math.round(cv.height * k); const x = c2.getContext('2d'); x.filter = `grayscale(1) contrast(1.6)${inv ? ' invert(1)' : ''}`; x.drawImage(cv, 0, 0, c2.width, c2.height); return c2; };
+  const clean = t => String(t || '').replace(/[^\u0600-\u06FFa-zA-Z0-9 %.\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const lines = [];
+  for (const inv of [false, true]) {
+    const { data } = await w.recognize(prep(inv), {}, { blocks: true, text: true });
+    (data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => lines.push({ t: clean(l.text), h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0, c: l.confidence || 0 }))));
+  }
+  const seen = new Set(), out = [];
+  lines.filter(l => { const letters = l.t.replace(/[^\u0600-\u06FFa-zA-Z]/g, '').length; return letters >= 3 && letters / Math.max(1, l.t.replace(/ /g, '').length) >= 0.6 && l.t.length <= 40 && l.c >= 70; })
+    .sort((a, b) => b.h * b.c - a.h * a.c)
+    .forEach(l => { const key = l.t.toLowerCase(); if (!seen.has(key)) { seen.add(key); out.push(l.t); } });
+  return out.slice(0, 4);
+}
+
+/* ---------- الدفعة اللي بينضاف عليها الاستلام: آخر دفعة «وصلنا جديد»، أو دفعة جديدة بلا تواريخ ---------- */
+async function recvBatchId(want) {
+  if (want) return want;
+  if (S.recvSet && Date.now() - S.recvSetAt < 60000) return S.recvSet;
+  let id = null;
+  try { const r = rowsOf(await getDocs(query(collection(db, 'newSets'), orderBy('createdAt', 'desc'), limit(1)))); id = r[0]?.id; } catch (e) {}
+  if (!id) { const ref = doc(collection(db, 'newSets')); await setDoc(ref, { kind: 'new', name: 'وصلنا جديد', from: '', to: '', theme: 'auto', showLogo: true, label: '', sub: '', count: 0, createdBy: S.user.uid, createdByName: S.profile.name || '', createdAt: serverTimestamp() }); id = ref.id; }
+  S.recvSet = id; S.recvSetAt = Date.now(); return id;
+}
+
+/* ---------- نموذج الاستلام (بدون أسعار) ---------- */
+function recvSheet(v, keep, setId, item) {
+  const edit = !!item;
+  const s = sheet(`${sheetHead(edit ? 'تعديل الصنف' : 'إضافة صنف جديد')}<form id="fRV" novalidate>
+    <p class="mute" style="margin:-4px 0 12px;font-size:13px">${edit ? 'فيك تغيّر الصورة أو الاسم أو القسم.' : 'صوّر الصنف وامسح الكود. البرنامج بيحط الصورة على أبيض وبيجيب الاسم لحاله. بلا أسعار.'}</p>
+    <label class="f"><span>الباركود</span><div class="row" style="gap:8px"><input class="in ltr" name="bc" inputmode="numeric" autocomplete="off" placeholder="امسحه بالكاميرا أو اكتبه" value="${esc(item?.barcode || '')}" ${edit ? 'readonly' : ''}>${edit ? '' : `<button type="button" class="icon-btn" id="rvScan" aria-label="مسح الباركود">${ic('camera')}</button>`}</div></label>
+    <div id="rvHint"></div>
+    <div class="rvph" id="rvPh" role="button" tabindex="0"><span class="rvempty">${ic('camera')}<b>صوّر الصنف</b><small>حطّه على طاولة وصوّره من قدّام، لحاله بالصورة</small></span></div>
+    <div class="chips rvmode" id="rvMode" hidden><button type="button" class="chip pick on" data-m="w">خلفية بيضاء</button><button type="button" class="chip pick" data-m="o">الصورة الأصلية</button><button type="button" class="chip" data-m="r">${ic('camera')} صوّر من جديد</button></div>
+    <input type="file" id="rvFile" class="hide" accept="image/*" capture="environment">
+    <label class="f" style="margin-top:12px"><span>اسم الصنف <small class="nmsrc" id="rvSrc"></small></span><input class="in" name="nm" maxlength="80" placeholder="بيطلع لحاله بعد الكود والصورة" value="${esc(item?.name || '')}"></label>
+    <div class="chips nmsug" id="rvSug" hidden></div>
+    <p class="fsec" style="margin:4px 0 6px;font-size:13px">القسم</p>
+    <div class="chips" id="rvSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === (keep?.sec || 'food') ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
+    <div class="err" id="rvErr"></div>
+    <button class="btn full" id="rvSave" style="margin-top:12px">${ic('check')} ${edit ? 'حفظ' : 'حفظ والصنف التالي'}</button>
+    ${edit && can('offers') ? `<button type="button" class="btn line full" id="rvDel" style="margin-top:8px;color:var(--red)">${ic('trash')} حذف من «وصلنا جديد»</button>` : ''}
+    <p class="offnote" dir="ltr">Product names: Open Food Facts (ODbL)</p></form>`);
+  const f = s.el.querySelector('#fRV'), q = id => s.el.querySelector('#' + id);
+  let sec = item?.sec || keep?.sec || 'food', white = null, orig = null, mode = 'w', busy = false, prev = edit ? item : null, lastCv = null, nameBusy = false, userTyped = edit && !!item.name;
+  if (edit && item.imgV) { q('rvPh').innerHTML = `<span data-oimg="${esc(item.barcode)}" data-v="${esc(item.imgV)}"><span class="spin"></span></span>`; offerThumbs(q('rvPh')); }
+  f.nm.addEventListener('input', () => { userTyped = !!f.nm.value.trim(); q('rvSrc').textContent = ''; });
+  const setName = (n, src) => { if (!n || userTyped) return; f.nm.value = n; q('rvSrc').textContent = { cat: '· من أصنافكم', 'off-old': '· من العروض السابقة', off: '· من قاعدة المنتجات', ocr: '· من الصورة' }[src] || ''; };
+  let nameAgain = false;
+  async function autoName() {
+    if (userTyped) return; if (nameBusy) { nameAgain = true; return; }
+    const bc = latin(f.bc.value).trim(); nameAgain = false;
+    nameBusy = true; q('rvSrc').textContent = '· عم دوّر على الاسم…';
+    try {
+      if (okBarcode(bc)) { const r = await nameForBarcode(bc); if (r) { setName(r.n, r.src); return; } }
+      if (lastCv) { q('rvSrc').textContent = '· عم اقرا الكتابة بالصورة…'; const c = await namesFromPhoto(lastCv);
+        if (c.length) { setName(c[0], 'ocr'); q('rvSug').hidden = c.length < 2; q('rvSug').innerHTML = c.map(t => `<button type="button" class="chip" data-n="${esc(t)}">${esc(t)}</button>`).join(''); } }
+    } catch (e) { console.warn('name', e); }
+    finally { nameBusy = false; if (nameAgain && !f.nm.value.trim()) { autoName(); return; } if (q('rvSrc').textContent.includes('…')) q('rvSrc').textContent = f.nm.value ? '' : '· ما لقيت الاسم، اكتبه إذا بدك'; }
+  }
+  q('rvSug').onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; f.nm.value = b.dataset.n; userTyped = true; q('rvSrc').textContent = '· من الصورة'; };
+  const show = () => {
+    const src = mode === 'w' && white ? white : orig; if (src) q('rvPh').innerHTML = `<img src="${src}" alt="">`;
+    q('rvMode').hidden = !orig; q('rvMode').querySelector('[data-m=w]').disabled = !white;
+    q('rvMode').querySelectorAll('[data-m=w],[data-m=o]').forEach(b => b.classList.toggle('on', b.dataset.m === (white ? mode : 'o')));
+  };
+  q('rvSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; q('rvSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
+  const pick = () => { if (!busy) q('rvFile').click(); };
+  q('rvPh').onclick = pick; q('rvPh').onkeydown = e => { if (e.key === 'Enter') pick(); };
+  q('rvMode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return; if (b.dataset.m === 'r') return pick(); mode = b.dataset.m; show(); };
+  q('rvFile').onchange = async () => {
+    const fl = q('rvFile').files[0]; q('rvFile').value = ''; if (!fl) return;
+    busy = true; white = null; orig = null; q('rvSave').disabled = true;
+    try {
+      const cv = await fileCanvas(fl); lastCv = cv; orig = encodeUnder(padSquare(cv)); mode = 'w';
+      q('rvPh').innerHTML = `<img src="${orig}" alt=""><span class="rvbusy"><span class="spin"></span><b>عم شيل الخلفية…</b><small>أول مرة بس بتاخد وقت أطول</small></span>`;
+      q('rvMode').hidden = true; await nextFrame();
+      try { const o = await cutOutWhite(cv); if (o) white = encodeUnder(o); else { mode = 'o'; toast('ما قدرت أفرز الصنف عن الخلفية. صوّره لحاله أو خلّي الأصلية', 'bad'); } }
+      catch (e) { mode = 'o'; console.warn('bg', e); toast('ما زبط شيل الخلفية، رح نحفظ الصورة الأصلية', 'bad'); }
+      show(); if (!f.nm.value.trim()) autoName();
+    } catch (e) { toast('تعذّرت قراءة الصورة', 'bad'); q('rvPh').innerHTML = `<span class="rvempty">${ic('camera')}<b>صوّر الصنف</b><small>جرّب مرة تانية</small></span>`; }
+    busy = false; q('rvSave').disabled = false;
+  };
+  let scanStream = null, scanTimer = 0;
+  function stopScan() { clearInterval(scanTimer); if (scanStream) scanStream.getTracks().forEach(t => t.stop()); scanStream = null; s.el.querySelector('.scanbox')?.remove(); }
+  q('rvScan') && (q('rvScan').onclick = async () => {
+    if (scanStream) return stopScan();
+    try {
+      const det = await getDetector();
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      const box = document.createElement('div'); box.className = 'scanbox'; box.innerHTML = '<video playsinline muted></video><span>وجّه الكاميرا نحو الباركود</span>';
+      q('rvHint').after(box); const vid = box.querySelector('video'); vid.srcObject = scanStream; await vid.play();
+      let bz = false;
+      scanTimer = setInterval(async () => { if (bz) return; bz = true; try { const c = await det(vid); if (c) { f.bc.value = latin(String(c)).trim(); stopScan(); beep(); check(); if (!orig) setTimeout(pick, 300); } } catch (e) {} bz = false; }, 220);
+    } catch (e) { stopScan(); toast('لم نتمكن من فتح الكاميرا. اكتب الباركود يدوياً.', 'bad'); }
+  });
+  const origClose = s.close; s.close = () => { stopScan(); origClose(); };
+  async function check() {
+    if (edit) return;
+    const bc = latin(f.bc.value).trim(); prev = null; q('rvHint').innerHTML = '';
+    if (!okBarcode(bc)) return;
+    try {
+      const sid = await recvBatchId(setId), d = await getDoc(doc(db, 'newSets', sid, 'items', bc));
+      if (d.exists()) { prev = d.data(); q('rvHint').innerHTML = `<div class="ohint">هالصنف موجود على «وصلنا جديد»${prev.name ? ': <b>' + esc(prev.name) + '</b>' : ''}. الصورة الجديدة بتحل محل القديمة.</div>`;
+        if (!f.nm.value && prev.name) { f.nm.value = prev.name; userTyped = true; } if (prev.sec) q('rvSec').querySelector(`[data-sec="${prev.sec}"]`)?.click(); }
+    } catch (e) {}
+    if (!f.nm.value.trim()) autoName();
+  }
+  f.bc.addEventListener('change', check); f.bc.addEventListener('blur', check);
+  f.onsubmit = async e => {
+    e.preventDefault(); const err = q('rvErr'); err.textContent = '';
+    const bc = latin(f.bc.value).trim(), name = f.nm.value.trim().slice(0, 80);
+    if (!okBarcode(bc)) return err.textContent = 'امسح الباركود أو اكتبه (أرقام أو حروف إنجليزية، 3 خانات على الأقل)';
+    const img = mode === 'w' && white ? white : orig;
+    if (!img && !(edit && item.imgV)) return err.textContent = 'صوّر الصنف أول';
+    if (busy) return;
+    q('rvSave').disabled = true;
+    try {
+      const sid = await recvBatchId(setId), imgV = img ? Date.now() : item.imgV, b = writeBatch(db);
+      if (img) b.set(doc(db, 'offerImages', bc), { img, v: imgV, by: S.user.uid, at: serverTimestamp() });
+      b.set(doc(db, 'newSets', sid, 'items', bc), { barcode: bc, name: name || (edit ? '' : prev?.name || ''), sec, unit: prev?.unit || 'قطعة', imgV, recv: true, by: edit ? item.by || S.user.uid : S.user.uid, byName: edit ? item.byName || '' : S.profile.name || '', addedAt: prev?.addedAt || Date.now(), updatedAt: serverTimestamp() }, { merge: true });
+      b.update(doc(db, 'newSets', sid), { updatedAt: serverTimestamp() });
+      await b.commit(); if (img) OIMG[bc + ':' + imgV] = img;
+      toast(`انحفظ ${name || bc} على «وصلنا جديد» ✓`, 'good'); s.close(); if (!edit) recvSheet(v, { sec }, setId);
+      if (S.tab === 'recv') VIEWS.recv(v, true);
+    } catch (x) { err.textContent = errMsg(x); q('rvSave').disabled = false; }
+  };
+  q('rvDel')?.addEventListener('click', async () => {
+    if (!(await ask(`حذف ${item.name || item.barcode} من «وصلنا جديد»؟`, 'حذف'))) return;
+    try { await deleteDoc(doc(db, 'newSets', await recvBatchId(setId), 'items', item.barcode)); s.close(); toast('تم الحذف', 'good'); } catch (x) { toast(errMsg(x), 'bad'); }
+  });
+  if (!edit) setTimeout(() => f.bc.focus(), 250);
+}
+
+/* ---------- تبويب الموظف اللي بيستلم ---------- */
+VIEWS.recv = async (v, soft) => {
+  if (!canRecv()) return VIEWS.account(v);
+  if (!soft || !v.querySelector('#rvList')) v.innerHTML = `<div class="page-h"><h2>استلام جديد</h2></div>
+    <p class="mute" style="margin:-6px 0 12px">لما توصل بضاعة جديدة: امسح الكود وصوّر الصنف. الصنف بينضاف لحاله على «وصلنا جديد» بخلفية بيضاء.</p>
+    <button class="btn full rvgo" id="rvGo">${ic('camera')} استلام صنف</button>
+    <p class="fsec" style="margin-top:18px">الأصناف على «وصلنا جديد» هلّق</p><div id="rvList"><div class="spin"></div></div>`;
+  v.querySelector('#rvGo').onclick = () => recvSheet(v);
+  let rows;
+  try { const sid = await recvBatchId(); rows = rowsOf(await getDocs(collection(db, 'newSets', sid, 'items'))); }
+  catch (e) { v.querySelector('#rvList').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
+  if (S.tab !== 'recv') return;
+  rows.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  v.querySelector('#rvList').innerHTML = rows.length ? `<div class="list">${rows.slice(0, 60).map(r => `<div class="item wtrow"><span class="wtimg" data-oimg="${esc(r.barcode)}" data-v="${esc(r.imgV || 0)}"></span>
+      <span class="main"><span class="t">${esc(r.name || 'بدون اسم')}</span><span class="s ltr" style="text-align:right">${esc(r.barcode)}${r.byName ? ' · ' + esc(r.byName) : ''}</span></span></div>`).join('')}</div>`
+    : `<div class="empty">${ic('camera')}<p style="font-weight:800;font-size:17px;margin:8px 0 4px;color:var(--ink)">ما في أصناف لهلّق</p>اضغط «استلام صنف» لتبلّش.</div>`;
+  offerThumbs(v);
+};
 /* ---------------- view: all orders ---------------- */
 VIEWS.orders = async (v, soft) => {
   if (!can('orders')) return VIEWS.account(v);
