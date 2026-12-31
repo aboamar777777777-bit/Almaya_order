@@ -1,5 +1,5 @@
 // Service worker: يخلّي التطبيق يفتح بسرعة ولو النت ضعيف + الإشعارات
-const CACHE = 'almaya-v20';
+const CACHE = 'almaya-v22';
 const ML_CACHE = 'almaya-ml-1'; // أداة شيل الخلفية: بتنزل مرة وحدة وبتضل محفوظة
 const SHELL = ['./', 'index.html', 'app.js', 'fresh.html', 'fresh.js', 'install.html', 'catalog-core.js', 'seasons.js', 'config.js', 'firebase-sdk-13.js', 'manifest.json', 'fresh-manifest.json', 'qr-fresh.png',
   'logo.png', 'mark.png', 'albaro.png', 'xlsx-reader.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png', 'home-fresh.jpg', 'home-hall.jpg', 'xmas-tree.webp', 'sec-meat.jpg', 'sec-veg.jpg', 'sec-deli.jpg', 'sec-nuts.jpg', 'sec-food.jpg', 'sec-sweets.jpg', 'sec-clean.jpg'];
@@ -17,7 +17,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (/\/(ort\.wasm\.min\.mjs|ort-wasm-simd-threaded\.(mjs|wasm)|u2netp\.onnx)$/.test(url.pathname)) {
+  if (/\/(ort\.wasm\.min\.mjs|ort-wasm-simd-threaded\.(mjs|wasm)|u2netp\.onnx|tesseract\.esm\.min\.js|worker\.min\.js|tesseract-core-[a-z-]+\.wasm\.js|eng\.traineddata\.gz)$/.test(url.pathname)) {
     e.respondWith(caches.open(ML_CACHE).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(res => { if (res.ok) c.put(e.request, res.clone()); return res; }))));
     return;
   }

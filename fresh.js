@@ -23,6 +23,7 @@ const pad = n => String(n).padStart(2, '0');
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const ic = p => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const I = {
+  cash: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5h.01M17.5 14.5h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   cart: '<path d="M4 8h16l-1.6 11.2a2 2 0 0 1-2 1.8H7.6a2 2 0 0 1-2-1.8z"/><path d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8"/>',
   tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>', building: '<path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18M7 8v.5M7 12v.5M7 16v.5M16 13v.5M16 17v.5"/>',
@@ -256,6 +257,7 @@ function onQtyClick(e) {
   if (a) {
     const it = itemOf(a.dataset.add); if (!it) return;
     if (optGroups(it).length && !cartOpt[it.id]) return openProduct(it.id, { needOpt: true });
+    flyToCart(a.closest('.pc, .mini'));
     setQty(it.id, cart[it.id] ? cart[it.id] + (Number(it.step) || 1) : (Number(it.step) || 1) < 1 ? 1 : (Number(it.step) || 1));
     return;
   }
@@ -268,6 +270,25 @@ function onQtyInput(e) {
   const t = e.target.closest('[data-q]'); if (!t) return;
   clearTimeout(t._t);
   t._t = setTimeout(() => { const v = parseFloat(latin(t.value).replace(/[٫,]/g, '.')); if (isFinite(v)) setQty(t.dataset.q, v); }, 700);
+}
+// الصنف بيطير لعند السلة لما ينضاف (خفيف وسريع، وبيوقف إذا الجهاز طالب حركة أقل)
+function flyToCart(cardEl) {
+  try {
+    if (!cardEl || matchMedia('(prefers-reduced-motion: reduce)').matches || !document.body.animate) return;
+    const src = cardEl.querySelector('.ph img.real') || cardEl.querySelector('.ph'); if (!src) return;
+    const to = ['#openCart', '#navCart'].map(q => document.querySelector(q)).find(el => el && el.getBoundingClientRect().width > 0 && el.offsetParent !== null);
+    // إذا شريط السلة لسا ما طلع (أول صنف)، بيطير لتحت بالنص وين رح يطلع
+    const b = to ? to.getBoundingClientRect() : { left: innerWidth / 2 - 20, top: innerHeight - 70, width: 40, height: 40 };
+    const a = src.getBoundingClientRect(); if (!a.width) return;
+    const g = src.tagName === 'IMG' ? src.cloneNode() : document.createElement('div');
+    if (g.tagName !== 'IMG') { g.className = 'flyph'; }
+    const sz = Math.min(a.width, a.height, 120);
+    Object.assign(g.style, { position: 'fixed', left: (a.left + a.width / 2 - sz / 2) + 'px', top: (a.top + a.height / 2 - sz / 2) + 'px', width: sz + 'px', height: sz + 'px', objectFit: 'contain', borderRadius: '16px', background: '#fff', boxShadow: '0 6px 18px rgba(0,0,0,.18)', zIndex: 9999, pointerEvents: 'none', margin: 0 });
+    g.classList.add('flying'); document.body.appendChild(g);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const an = g.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 70}px) scale(.6)`, opacity: .95, offset: .55 }, { transform: `translate(${dx}px,${dy}px) scale(.15)`, opacity: .4 }], { duration: 620, easing: 'cubic-bezier(.5,0,.6,1)' });
+    an.onfinish = () => g.remove(); setTimeout(() => g.remove(), 900);
+  } catch (e) {}
 }
 function bindGrid(root) { root.addEventListener('click', onQtyClick); root.addEventListener('input', onQtyInput); }
 const skel = n => `<div class="grid sk">${'<div class="pc skc"><div class="ph"></div><div class="bd"><i></i><i class="s"></i></div></div>'.repeat(n)}</div>`;
@@ -330,6 +351,12 @@ function homeNotices() {
     + (night ? `<div class="hours">${ic(I.clock)}<span>يمكنك الطلب الآن، وسيبدأ تجهيز طلبك الساعة ${esc(hourText(Hh.from))} والتوصيل بعد الساعة ${esc(hourText(Hh.from))}.</span></div>` : '')
     + (CAT.notice ? `<div class="notice">${esc(CAT.notice)}</div>` : '');
 }
+// شريط الثقة: بس الأشياء الصحيحة عندكم (الدفع عند الاستلام بيبيّن إذا مفعّل، والواتساب إذا في رقم)
+function trustStrip() {
+  const cod = (CAT.payments && CAT.payments.length ? CAT.payments : ['نقداً عند الاستلام']).some(p => /نقد|استلام|كاش عند/.test(p));
+  const L = [[I.truck || I.bag, 'توصيل لباب البيت'], cod ? [I.cash || I.tag, 'الدفع عند الاستلام'] : null, [I.leaf || I.clock, 'طازة كل يوم'], waNum() ? [I.wa || I.chat || I.bell, 'خدمة عالواتساب'] : null].filter(Boolean);
+  return `<div class="trust" aria-label="ليش المايا">${L.map(([i, t]) => `<span>${ic(i)}<b>${esc(t)}</b></span>`).join('')}</div>`;
+}
 const highList = () => Object.values(store.S.high || {});
 const band = (b, d) => b === 'all' ? d > 0 : b === '25' ? d > 0 && d <= 25 : b === '50' ? d > 25 && d <= 50 : d > 50;
 const secImg = k => DEFAULT_SECS.some(d => d.k === k) ? `sec-${k}.jpg` : '';
@@ -356,6 +383,7 @@ function renderHome(soft) {
     <button class="qsearch" id="qsBtn">${ic(I.search)}<span>ابحث عن صنف…</span>${SR ? `<i class="qmic">${ic(I.mic)}</i>` : ''}</button>
     <div class="ads" id="ads">${ads.map(adCard).join('')}</div>
     ${ads.length > 1 ? `<div class="dots" id="adDots">${ads.map(() => '<i></i>').join('')}</div>` : ''}
+    ${trustStrip()}
     ${newCard()}<div id="orderBanner"></div><div id="watchBox"></div>
     ${homeNotices()}${iftarCard()}${freeDeliveryBar(true)}
     <h2 class="h2">تسوّق حسب القسم</h2>
@@ -366,6 +394,7 @@ function renderHome(soft) {
     <div class="secs">${secCircles(secsOf(CAT), null, x => `#w=${x.w}&s=${encodeURIComponent(x.k)}`)}</div>
     <div class="h2row"><h2>خصومات</h2><a href="#d=all">كل العروض</a></div>
     <div class="discs">${['25', '50', '75'].map(b => `<a class="dc d${b}" href="#d=${b}"><small>خصومات حتى</small><b>${b}%</b><span>${store.S.highReady ? (cnt(b) ? cnt(b) + ' صنف' : 'قريباً') : '…'}</span></a>`).join('')}</div>
+    ${row.length ? `<div class="h2row"><h2>${feat.length ? 'الأكثر طلباً' : 'عروض اليوم'}</h2><a href="#d=all">الكل</a></div><div class="hrow" id="frow">${row.map(mini).join('')}</div>` : ''}
     ${flashCard()}${donateCard()}
     <div class="tools"><button data-tool="write"><span>${ic(I.list)}</span><b>اكتب قائمتك</b><small>ومنلاقيلك الأصناف</small></button><button data-tool="photo"><span>${ic(I.camera)}</span><b>صوّر قائمتك</b><small>ورقة بخط إيدك</small></button><button data-tool="family"><span>${ic(I.users)}</span><b>سلة العيلة</b><small>${sharedOn() ? 'إنت فيها الآن' : 'كل واحد بيزيد'}</small></button></div>
     <div class="tools2"><button id="scanBtn">${ic(I.scan)} امسح باركود منتج عندك</button>${videoState() ? `<button id="vidBtn">${ic(I.video)} تسوّق بالفيديو</button>` : ''}<button id="reqBtn">${ic(I.plus)} اطلب صنف مش موجود</button></div>
@@ -378,7 +407,6 @@ function renderHome(soft) {
     ${recs.length ? `<div class="h2row"><h2>وصفات من المايا</h2></div><div class="hrow" id="recrow">${recs.map(r => `<button class="rc" data-rec="${esc(r.id)}">${r.imgV ? `<span class="rimg" data-coll="media" data-img="${esc(r.id)}" data-v="${esc(r.imgV)}"><span class="phi">${ic(I.pot)}</span></span>` : `<span class="rimg none">${ic(I.pot)}</span>`}<b>${esc(r.title)}</b><small>${(r.items || []).length} مكوّن · كبسة وحدة للسلة</small></button>`).join('')}</div>` : ''}
     ${kits.length ? `<div class="h2row"><h2>سلال جاهزة بسعر خاص</h2></div><div class="hrow" id="kitrow">${kits.map(mini).join('')}</div>` : ''}
     ${vids.length ? `<div class="h2row"><h2>شاهد إعلانات المايا</h2></div><div class="hrow" id="vrow">${vids.map((v, i) => `<button class="vc" data-vi="${i}"><img src="https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg" alt="" loading="lazy"><span class="pl">${ic(I.play)}</span>${v.title ? `<b>${esc(v.title)}</b>` : ''}</button>`).join('')}</div>` : ''}
-    ${row.length ? `<div class="h2row"><h2>${feat.length ? 'الأكثر طلباً' : 'عروض اليوم'}</h2><a href="#d=all">الكل</a></div><div class="hrow" id="frow">${row.map(mini).join('')}</div>` : ''}
     <button class="spacecard" id="spBtn"><span class="si">${ic(I.building)}</span><span><b>فرص الاستثمار داخل المايا هايبر</b><small>مساحات للإيجار والاستثمار والإعلان</small></span>${ic(I.chev)}</button>
     <button class="spacecard about" id="abBtn"><span class="si">${ic(I.info)}</span><span><b>عن المايا</b><small>العنوان، الخريطة وأوقات الدوام</small></span>${ic(I.chev)}</button>
     ${socialHTML()}
@@ -1178,12 +1206,28 @@ function openProduct(id, o = {}) {
     });
     P.querySelector('#ppDel')?.addEventListener('click', () => { setQty(id, 0); s.close(); });
     P.querySelector('#ppWatch').onclick = () => { toggleWatch(it); draw(); };
+    // كبسة عالصورة: بتفتح كبيرة، وبتتكبّر بإصبعين أو بكبستين
+    const pim = P.querySelector('.ppimg');
+    if (pim && it.imgV) { pim.classList.add('canzoom'); pim.insertAdjacentHTML('beforeend', `<span class="zhint" aria-hidden="true">${ic(I.zoom)}</span>`);
+      pim.addEventListener('click', e => { if (e.target.closest('button')) return; const im = pim.querySelector('img.real'); if (im) zoomImage(im.src, it.name); }); }
     const simEl = P.querySelector('#ppSim'); if (simEl) simEl.addEventListener('click', e => { const c = e.target.closest('.mini[data-id]'); if (c && !e.target.closest('button')) { s.close(); openProduct(c.dataset.id); } else onQtyClick(e); });
     bindPP14(P, it);
     if (o.needOpt) { P.querySelector('.optg')?.classList.add('need'); o.needOpt = false; }
   };
   draw();
   if (!store.S.parts || !Object.keys(store.S.index || {}).filter(pid => store.S.index[pid].c === it.sec).every(pid => store.S.parts[pid])) store.ensureSec(it.sec).then(() => { if (document.body.contains(s.el)) draw(); }).catch(() => {});
+}
+function zoomImage(src, title) {
+  const s = sheet(`<div class="zoomv" id="zv"><img src="${esc(src)}" alt="${esc(title || '')}" draggable="false"></div><p class="zhelp">كبّر بإصبعين أو بكبستين</p>`, 'viewer zoomsheet');
+  const box = s.el.querySelector('#zv'), im = box.querySelector('img'); let sc = 1, tx = 0, ty = 0, last = 0; const pts = new Map(); let d0 = 0, s0 = 1, p0 = null;
+  const put = () => { sc = Math.min(5, Math.max(1, sc)); if (sc === 1) { tx = 0; ty = 0; } im.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
+  box.addEventListener('pointerdown', e => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); s0 = sc; } else { p0 = [e.clientX - tx, e.clientY - ty];
+      const t = Date.now(); if (t - last < 300) { sc = sc > 1 ? 1 : 2.5; put(); } last = t; } });
+  box.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; sc = s0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / (d0 || 1); put(); } else if (sc > 1 && p0) { tx = e.clientX - p0[0]; ty = e.clientY - p0[1]; put(); } });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) d0 = 0; if (pts.size === 1) { const [a] = [...pts.values()]; p0 = [a[0] - tx, a[1] - ty]; } };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
 }
 // «نبّهني» : بيشتغل عالتلفون دايماً، وبإشعار إذا الإشعارات مفعّلة
 function toggleWatch(it) {

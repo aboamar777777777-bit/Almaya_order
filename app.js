@@ -1677,11 +1677,11 @@ function productForm(it, v, preset = {}) {
   const edit = !!it;
   const defSec = S.stockCat && SECS().some(s => s.k === S.stockCat) ? S.stockCat : (S.stockW === 'hall' ? 'food' : 'meat');
   it = it || { name: '', sec: defSec, unit: 'كيلو', price: '', step: 0.5, inStock: true, offer: false, offerPrice: '', desc: '', barcode: '', featured: false, ...preset };
-  let newImg = preset.img || null, removeImg = false;
+  let newImg = preset.img || null, removeImg = false, lastFile = null;
   const opts = w => SECS().filter(s => s.w === w).map(s => `<option value="${esc(s.k)}" ${s.k === it.sec ? 'selected' : ''}>${esc(s.n)}</option>`).join('');
   const s = sheet(`${sheetHead(edit ? 'تعديل صنف' : 'صنف جديد')}<form id="fP" novalidate>
     <div class="pimg-row"><button type="button" class="pimg" id="pImgBtn">${newImg ? `<img src="${newImg}" alt="">` : it.imgV ? `<span data-thumb="${esc(it.id)}" data-v="${esc(it.imgV)}" class="thumb big"></span>` : `${ic('camera')}<span>صورة الصنف</span>`}</button>
-      <div class="pimg-txt"><b>صورة الصنف</b><span class="mute">صوّر واجهة الصنف أو اختر صورة. الصورة بتطلع كاملة بدون قص.</span>${it.imgV ? '<button type="button" class="link" id="pImgDel" style="padding:4px 0;color:var(--red)">إزالة الصورة</button>' : ''}</div></div>
+      <div class="pimg-txt"><b>صورة الصنف</b><span class="mute">صوّر واجهة الصنف أو اختر صورة. الصورة بتطلع كاملة بدون قص.</span><button type="button" class="btn sm line" id="pImgWhite" style="margin-top:6px;align-self:flex-start" ${newImg || it.imgV ? '' : 'hidden'}>✨ خلّي الخلفية بيضا</button>${it.imgV ? '<button type="button" class="link" id="pImgDel" style="padding:4px 0;color:var(--red)">إزالة الصورة</button>' : ''}</div></div>
     <input type="file" id="pImgFile" accept="image/*" class="hide">
     <label class="f"><span>اسم الصنف</span><input class="in" name="n" value="${esc(it.name)}" placeholder="مثلاً: لحم غنم بدون عظم"></label>
     <label class="f"><span>الباركود (اختياري)</span><div class="sbar inrow"><input class="in ltr" name="bc" inputmode="numeric" value="${esc(it.barcode)}" placeholder="امسح أو اكتب الباركود"><button type="button" class="icon-btn" id="pScan" aria-label="قراءة باركود">${ic('barcode')}</button></div></label>
@@ -1717,10 +1717,25 @@ function productForm(it, v, preset = {}) {
   imgFile.onchange = async () => {
     const fl = imgFile.files && imgFile.files[0]; if (!fl) return;
     imgBtn.innerHTML = '<div class="spin" style="margin:0"></div>';
-    try { newImg = await squareImage(fl); removeImg = false; imgBtn.innerHTML = `<img src="${newImg}" alt="">`; }
+    try { newImg = await squareImage(fl); removeImg = false; imgBtn.innerHTML = `<img src="${newImg}" alt="">`; lastFile = fl; const wb = s.el.querySelector('#pImgWhite'); if (wb) wb.hidden = false; }
     catch (e) { imgBtn.innerHTML = `${ic('camera')}<span>تعذّرت قراءة الصورة</span>`; }
     imgFile.value = '';
   };
+  // صورة الصنف على خلفية بيضا: نفس أداة «وصلنا جديد»، بتشتغل عالتلفون وبلا نت زيادة
+  s.el.querySelector('#pImgWhite')?.addEventListener('click', async e => {
+    const b = e.currentTarget, el = imgBtn.querySelector('img'); if (!el || b.disabled) return toast('اختار صورة أول', 'bad');
+    b.disabled = true; const txt = b.textContent; b.textContent = 'عم شيل الخلفية…';
+    try {
+      // إذا الصورة لسا مختارة هلّق، منشتغل عالأصل بدقته الكاملة (أدق بكتير من النسخة الصغيرة)
+      let c0 = lastFile ? await fileCanvas(lastFile, 2000).catch(() => null) : null;
+      if (!c0) { if (!el.complete) await new Promise(r => { el.onload = r; el.onerror = r; }); c0 = document.createElement('canvas'); c0.width = el.naturalWidth; c0.height = el.naturalHeight; c0.getContext('2d').drawImage(el, 0, 0); }
+      const w = await cutOutWhite(c0); if (!w) throw new Error('NOOBJ');
+      let out = '', px = 480, q = 0.85;
+      for (let t = 0; t < 8; t++) { const c = document.createElement('canvas'); c.width = c.height = px; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(w, 0, 0, px, px); out = c.toDataURL('image/jpeg', q); if (out.length < 90000) break; if (q > 0.55) q -= 0.08; else px = Math.round(px * 0.88); }
+      newImg = out; removeImg = false; imgBtn.innerHTML = `<img src="${newImg}" alt="">`; toast('صارت الخلفية بيضا ✓ اكبس «حفظ»', 'good');
+    } catch (x) { toast(x && x.message === 'NOOBJ' ? 'ما قدرت لاقي الصنف بالصورة، جرّب صورة أوضح' : bgWhy(x), 'bad'); }
+    b.disabled = false; b.textContent = txt;
+  });
   s.el.querySelector('#pImgDel')?.addEventListener('click', e => { removeImg = true; newImg = null; imgBtn.innerHTML = `${ic('camera')}<span>صورة الصنف</span>`; e.target.remove(); });
   s.el.querySelector('#pScan').onclick = () => scanSheet('اقرأ باركود الصنف', code => { f.bc.value = code; });
   f.u.onchange = () => { f.s.value = f.u.value === 'كيلو' ? '0.5' : '1'; };
@@ -3481,10 +3496,17 @@ const OSEC = [
   ['veg', 'الخضار', 'خضار وفواكه طازجة', '#eef5e8'],
   ['deli', 'الدلي', 'أجبان وألبان ولحوم باردة', '#fcf4df'],
   ['nuts', 'الكرزات', 'مكسرات وكرزات محمّصة', '#f6eee4'],
+  ['sweets', 'الحلويات والسناكات', 'حلويات وشوكولاتة وبسكويت', '#fbeef2'],
+  ['breakfast', 'الفطور والحبوب', 'حبوب فطور وجرانولا وبذور', '#f8f1e4'],
+  ['coffee', 'القهوة والشاي', 'قهوة وشاي ومشروبات ساخنة', '#f3ece6'],
+  ['milk', 'الحليب والكريمة', 'حليب وكريمة ومشروبات', '#eef3f8'],
+  ['sauces', 'الصلصات والدبس', 'صلصات ودبس ونكهات', '#fbefe9'],
+  ['canned', 'المعلبات والمخللات', 'معلبات ومحاشي ومخللات', '#eff4ea'],
   ['food', 'المواد الغذائية', 'مواد غذائية وبقالة', '#f5f1ec'],
-  ['sweets', 'الحلويات', 'حلويات وشوكولاتة وبسكويت', '#fbeef2'],
   ['clean', 'المنظفات', 'منظفات ومواد تنظيف', '#ecf3f8']
 ];
+// عبارة كل قسم بصفحات «وصلنا جديد»
+const NEW_SUB = { meat: 'طازج وجديد بانتظاركم', veg: 'طازج وجديد بانتظاركم', deli: 'جديد الدلي بانتظاركم', nuts: 'كرزات جديدة لسهراتكم', sweets: 'لحظاتكم الحلوة صار إلها جديد', breakfast: 'صباحكم أطيب مع الجديد', coffee: 'فنجانكم الجديد بانتظاركم', milk: 'خيارات جديدة بطعم مميز', sauces: 'نكهات جديدة تكمّل سفرتكم', canned: 'جاهزة لسفرتكم بأي وقت', food: 'كل جديد لمطبخكم', clean: 'بيتكم أنظف مع الجديد' };
 const OSEC_MAP = Object.fromEntries(OSEC.map((s, i) => [s[0], { key: s[0], name: s[1], sub: s[2], tint: s[3], i }]));
 const OUNITS = ['كغم', 'قطعة', 'علبة', 'كيس', 'حزمة', 'لتر', 'باكيت', 'كارتون'];
 const OTHEMES = [['auto', 'تلقائي حسب تاريخ العرض'], ['xmas', 'عيد الميلاد (كريسماس)'], ['newyear', 'رأس السنة'], ['ramadan', 'رمضان'], ['eid', 'العيد'], ['national', 'اليوم الوطني'], ['none', 'بدون زينة']];
@@ -3633,8 +3655,11 @@ async function offerSetView(v, soft) {
   }
   if (S.offerData.set) drawOfferSet(v, soft);
 }
+// المجموعة من رمز الصنف (IMG-ALPRO-…): الأصناف اللي بتشبه بعض بيجوا ورا بعض
+const grpOf = it => (/^IMG-([A-Z0-9]{1,12})-/.exec(it.barcode || '') || [])[1] || '~';
+const secIdx = it => (OSEC_MAP[it.sec] || OSEC_MAP.food || { i: 9 }).i;
 function sortedItems(items) {
-  return [...items].sort((a, b) => ((OSEC_MAP[a.sec] || { i: 9 }).i - (OSEC_MAP[b.sec] || { i: 9 }).i) || ((a.addedAt || 0) - (b.addedAt || 0)));
+  return [...items].sort((a, b) => (secIdx(a) - secIdx(b)) || (a.nobc && b.nobc ? grpOf(a).localeCompare(grpOf(b)) : 0) || ((a.addedAt || 0) - (b.addedAt || 0)));
 }
 function drawOfferSet(v, soft) {
   const { set, items } = S.offerData;
@@ -3923,13 +3948,15 @@ function priceRow(c, it, xl, xr, py, s) {
   txt(c, num(it.offer), xl + tagW - 11 * s, ty + tagH / 2 + 1, ps, 900, '#fff', 'right');
   txt(c, 'د.ع', xl + 10 * s, ty + tagH / 2 + 3 * s, cs, 700, '#fff', 'left');
 }
-function cardBase(c, x, y, w, h) {
+function cardBase(c, x, y, w, h, flat) {
+  // «وصلنا جديد»: بطاقة نظيفة بلا خيال، بإطار ذهبي خفيف
+  if (flat) { c.save(); c.fillStyle = '#fff'; c.strokeStyle = 'rgba(214,168,52,.45)'; c.lineWidth = 1.5; rr(c, x, y, w, h, 16); c.fill(); c.stroke(); c.restore(); return; }
   c.save(); c.shadowColor = 'rgba(60,20,10,.08)'; c.shadowBlur = 16; c.shadowOffsetY = 5; c.fillStyle = '#fff'; rr(c, x, y, w, h, 16); c.fill(); c.restore();
 }
 // بطاقة عمودية: الصورة فوق والسعر تحت (s = حجم الخط)
 function priceCard(c, it, im, x, y, w, h, s, mark) {
   const bh = (it._new && !it.name ? 58 : 85) * s, ih = h - bh, pad = 12 * s;
-  cardBase(c, x, y, w, h);
+  cardBase(c, x, y, w, h, it._new);
   c.save(); rr(c, x, y, w, h, 16); c.clip();
   c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x, y, w, ih);
   if (im) { c.fillStyle = '#fff'; c.fillRect(x, y, w, ih); drawContain(c, im, x + 4, y + 4, w - 8, ih - 8, false); }
@@ -3945,7 +3972,7 @@ function priceCard(c, it, im, x, y, w, h, s, mark) {
 // بطاقة أفقية: الصورة على اليمين والتفاصيل على اليسار (للصفحات قليلة الأصناف)
 function priceCardH(c, it, im, x, y, w, h, s, mark) {
   const pad = 18 * s, iw = Math.min(h, w * 0.46);
-  cardBase(c, x, y, w, h);
+  cardBase(c, x, y, w, h, it._new);
   c.save(); rr(c, x, y, w, h, 16); c.clip();
   c.fillStyle = (OSEC_MAP[it.sec] || {}).tint || '#f7f2ee'; c.fillRect(x + w - iw, y, iw, h);
   if (im) { c.fillStyle = '#fff'; c.fillRect(x + w - iw, y, iw, h); drawContain(c, im, x + w - iw + 5, y + 5, iw - 10, h - 10, false); } else noPhoto(c, mark, x + w - iw, y, iw, h);
@@ -4004,8 +4031,13 @@ function newPage(k) {
 function flyerPlan(items, fresh) {
   const pages = [];
   if (fresh) {
-    const list = sortedItems(items), cap = list.length > 12 ? 9 : 6, parts = Math.ceil(list.length / cap), per = Math.ceil(list.length / Math.max(1, parts));
-    for (let i = 0, k = 1; i < list.length; i += per, k++) pages.push({ sec: null, items: list.slice(i, i + per), part: k, parts });
+    // كل قسم بصفحاته لحاله (حلويات لحال، صلصات لحال…)، وجوّا القسم المتشابه ورا بعضه
+    const list = sortedItems(items), cap = list.length > 12 ? 9 : 6;
+    OSEC.forEach(([key]) => {
+      const sl = list.filter(it => (OSEC_MAP[it.sec] ? it.sec : 'food') === key); if (!sl.length) return;
+      const parts = Math.max(1, Math.ceil(sl.length / cap)), base = Math.floor(sl.length / parts), extra = sl.length % parts;
+      for (let k = 0, i = 0; k < parts; k++) { const n = base + (k < extra ? 1 : 0); pages.push({ sec: key, items: sl.slice(i, i + n), part: k + 1, parts }); i += n; }
+    });
   } else OSEC.forEach(([key]) => {
     const list = items.filter(it => it.sec === key); if (!list.length) return;
     const parts = Math.ceil(list.length / 9), per = Math.ceil(list.length / parts);
@@ -4052,15 +4084,19 @@ async function renderFlyer(set, items, k = 2) {
   }
   // section pages
   pages.forEach((pg, pi) => {
-    const [cv, c] = newPage(k), S0 = pg.sec ? OSEC_MAP[pg.sec] : { name: 'وصلنا جديد', sub: 'إلى المايا هايبر ماركت' };
+    const [cv, c] = newPage(k), S0 = fresh && pg.sec ? { name: OSEC_MAP[pg.sec].name, sub: 'وصلنا جديد · ' + (NEW_SUB[pg.sec] || 'إلى المايا هايبر ماركت') } : pg.sec ? OSEC_MAP[pg.sec] : { name: 'وصلنا جديد', sub: 'إلى المايا هايبر ماركت' };
     if (theme === 'newyear') { nightBg(c, FR.W, 176); nightStars(c, FR.W, 176, 13 + pi, 0, 40); } else { c.fillStyle = FR.RED; c.fillRect(0, 0, FR.W, 176); }
     c.fillStyle = FR.GOLD; c.fillRect(0, 176, FR.W, 4);
     decor(c, theme, 176, 'left');
     let tx = FR.W - 48;
     if (logo) { logoTile(c, logo, FR.W - 48 - 78, 40, 78, 84); tx -= 96; }
     const showBox = !fresh || !!set.from, dl = fresh ? 'متوفر من' : 'العروض لغاية', dv = showBox ? iqDate(fresh ? set.from : set.to) : '', bw = showBox ? Math.max(tw(c, dv, 18, 900), tw(c, dl, 12, 700)) + 32 : 0, bx = showBox ? 200 : 170, tmax = Math.min(showBox ? 380 : 440, tx - bx - bw - 24);
-    txt(c, S0.name, tx, 80, 58, 900, '#fff', 'right', tmax);
-    txt(c, S0.sub + (pg.parts > 1 ? ` · ${pg.part}/${pg.parts}` : ''), tx, 132, 19, 500, '#fbe3d6', 'right', tmax);
+    const tm2 = fresh && pg.sec ? Math.min(tmax, tx - 372) : tmax; // ما يوصل للزينة اللي عالشمال
+    const subT = S0.sub + (pg.parts > 1 ? ` · ${pg.part}/${pg.parts}` : '');
+    let f1 = fresh && pg.sec ? 48 : 58, f2 = fresh && pg.sec ? 17 : 19;
+    if (fresh && pg.sec) { while (f1 > 30 && tw(c, S0.name, f1, 900) > tm2) f1 -= 2; while (f2 > 12 && tw(c, subT, f2, 500) > tm2) f2 -= 1; }
+    txt(c, S0.name, tx, 80, f1, 900, '#fff', 'right', tm2);
+    txt(c, subT, tx, 132, f2, 500, '#fbe3d6', 'right', tm2);
     if (showBox) { c.fillStyle = '#fff'; rr(c, bx, 62, bw, 54, 14); c.fill();
       txt(c, dl, bx + bw / 2, 78, 12, 700, FR.RED, 'center'); txt(c, dv, bx + bw / 2, 100, 18, 900, FR.RED, 'center'); }
     pageLayout(pg.items.length).forEach((L, i) => (L.hz ? priceCardH : priceCard)(c, pg.items[i], imgs[pg.items[i].barcode], L.x, L.y, L.w, L.h, L.s, mark));
@@ -4535,8 +4571,13 @@ function vidScene(c, theme, lt, d, which, photos, set) {
 function vidPlan(set, items) {
   // «وصلنا جديد» بكميات كبيرة: كل الأصناف، 4 بالمشهد، سريع ومحمّس
   if (isNewSet(set) && items.length > 12) {
-    const list = sortedItems(items), sc = [{ kind: 'intro', d: 3.4 }];
-    for (let i = 0, k = 0; i < list.length; i += 4, k++) sc.push({ kind: 'grid', its: list.slice(i, i + 4), k, d: 2.6 });
+    // كل قسم لحاله: مشاهد 4 أصناف، والمتشابه ورا بعضه
+    const list = sortedItems(items), sc = [{ kind: 'intro', d: 3.4 }]; let k = 0;
+    OSEC.forEach(([key]) => {
+      const sl = list.filter(it => (OSEC_MAP[it.sec] ? it.sec : 'food') === key); if (!sl.length) return;
+      const parts = Math.ceil(sl.length / 4), base = Math.floor(sl.length / parts), extra = sl.length % parts;
+      for (let p = 0, i = 0; p < parts; p++) { const n = base + (p < extra ? 1 : 0); sc.push({ kind: 'grid', its: sl.slice(i, i + n), sec: key, k: k++, d: 2.4 }); i += n; }
+    });
     sc.push({ kind: 'outro', d: 4 });
     let t = 0; sc.forEach(x => { x.t = t; t += x.d; });
     return { scenes: sc, T: t };
@@ -4683,19 +4724,19 @@ function drawGridScene(c, V, s, lt) {
   if (logo) logoTile(c, logo, VW - 40 - 92, 62, 92, 98);
   const ch = NEW_CHEERS[s.k % NEW_CHEERS.length];
   txt(c, 'وصلنا جديد', VW - 40 - 92 - 22, 108, 62, 900, '#fff', 'right', 360);
-  txt(c, 'إلى المايا هايبر ماركت', VW - 40 - 92 - 22, 168, 26, 600, NY.G1, 'right', 380);
+  txt(c, s.sec && OSEC_MAP[s.sec] ? OSEC_MAP[s.sec].name : 'إلى المايا هايبر ماركت', VW - 40 - 92 - 22, 168, 30, 800, NY.G1, 'right', 380);
   const g = 22, X = 40, Y = 292, cw = (VW - X * 2 - g) / 2, chh = 392;
   s.its.forEach((it, j) => {
     const col = j % 2, row = Math.floor(j / 2), x = VW - X - cw - col * (cw + g), y = Y + row * (chh + g), q = easeBack(seg(lt, 0.08 + j * 0.13, 0.5 + j * 0.13)), im = imgs[it.barcode];
     withScale(c, x + cw / 2, y + chh / 2, q, () => {
-      c.save(); c.shadowColor = 'rgba(60,20,10,.14)'; c.shadowBlur = 24; c.shadowOffsetY = 8; c.fillStyle = '#fff'; rr(c, x, y, cw, chh, 26); c.fill(); c.restore();
+      c.save(); c.fillStyle = '#fff'; c.strokeStyle = 'rgba(214,168,52,.35)'; c.lineWidth = 2; rr(c, x, y, cw, chh, 26); c.fill(); c.stroke(); c.restore();
       c.save(); rr(c, x + 10, y + 10, cw - 20, chh - 20, 20); c.clip(); c.fillStyle = '#fff'; c.fillRect(x, y, cw, chh);
       if (im) { const z = 0.96 + 0.05 * (lt / s.d); drawContain(c, im, x + 10 + (cw - 20) * (1 - z) / 2, y + 10 + (chh - 20) * (1 - z) / 2, (cw - 20) * z, (chh - 20) * z, false); } else noPhoto(c, mark, x + 10, y + 10, cw - 20, chh - 20);
       c.restore();
       newBadge(c, x + 44, y + 44, 34, -0.2);
     });
   });
-  withAlpha(c, ease(seg(lt, 0.7, 1.05)), () => pill(c, ch.join(' · '), VW / 2, 1150, 34, 900, FR.RED, '#fff', 30, 60));
+  withAlpha(c, ease(seg(lt, 0.7, 1.05)), () => pill(c, (s.sec && NEW_SUB[s.sec]) || ch.join(' · '), VW / 2, 1150, 34, 900, FR.RED, '#fff', 30, 60));
   withAlpha(c, ease(seg(lt, 0.9, 1.25)), () => txt(c, 'تعالوا شوفوا الجديد بالمايا هايبر ماركت', VW / 2, 1222, 24, 600, FR.GRAY, 'center', 640));
 }
 function drawVideoFrame(c, V, t, bufA, bufB) {
@@ -4976,32 +5017,86 @@ function padSquare(cv, S2 = 1080) {
   c.fillStyle = '#fff'; c.fillRect(0, 0, S2, S2); const k = Math.min(S2 / cv.width, S2 / cv.height) * 0.94;
   c.imageSmoothingQuality = 'high'; c.drawImage(cv, (S2 - cv.width * k) / 2, (S2 - cv.height * k) / 2, cv.width * k, cv.height * k); return o;
 }
-// بيرجع مربع 640 أبيض والصنف بالنص مع ظل خفيف، أو null إذا ما لقى صنف واضح
-async function cutOutWhite(cv) {
+// شغّل النموذج على جزء من الصورة: بيرجع قناع 320×320 (0..1) وبكسلات الجزء
+async function bgMaskAt(cv, sx, sy, sw, sh) {
   const { ort, sess } = await bgModel(), N = 320;
   const t = document.createElement('canvas'); t.width = t.height = N; const tc = t.getContext('2d', { willReadFrequently: true });
-  tc.drawImage(cv, 0, 0, N, N); const px = tc.getImageData(0, 0, N, N).data;
+  tc.imageSmoothingQuality = 'high'; tc.drawImage(cv, sx, sy, sw, sh, 0, 0, N, N); const px = tc.getImageData(0, 0, N, N).data;
   let mx = 1; for (let i = 0; i < px.length; i += 4) mx = Math.max(mx, px[i], px[i + 1], px[i + 2]);
   const MEAN = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225], NN = N * N, data = new Float32Array(3 * NN);
   for (let p = 0, i = 0; p < NN; p++, i += 4) for (let ch = 0; ch < 3; ch++) data[ch * NN + p] = (px[i + ch] / mx - MEAN[ch]) / SD[ch];
   const out = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, N, N]) });
   const m = out[sess.outputNames[0]].data; let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < NN; i++) { if (m[i] < lo) lo = m[i]; if (m[i] > hi) hi = m[i]; }
-  const mask = tc.createImageData(N, N); let x0 = N, y0 = N, x1 = -1, y1 = -1, on = 0;
+  const a = new Float32Array(NN); for (let i = 0; i < NN; i++) a[i] = Math.max(0, Math.min(1, ((m[i] - lo) / (hi - lo + 1e-8) - 0.12) / 0.7));
+  return { a, px, N };
+}
+// القطع الكبيرة بس + سدّ الفراغات اللي جوّا الصنف (الأبيض اللي عالعلبة ما بينشال)
+function bgCleanMask(hard, N) {
+  const NN = N * N, lab = new Int32Array(NN), sizes = [0]; let n = 0;
+  const st = new Int32Array(NN);
   for (let p = 0; p < NN; p++) {
-    const a = Math.max(0, Math.min(1, ((m[p] - lo) / (hi - lo + 1e-8) - 0.12) / 0.7));
-    mask.data[p * 4 + 3] = Math.round(a * 255);
-    if (a > 0.5) { on++; const x = p % N, y = (p / N) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!hard[p] || lab[p]) continue; n++; let top = 0, cnt = 0; st[top++] = p; lab[p] = n;
+    while (top) { const q = st[--top]; cnt++; const x = q % N, y = (q / N) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue; const r = yy * N + xx; if (hard[r] && !lab[r]) { lab[r] = n; st[top++] = r; } } }
+    sizes.push(cnt);
   }
-  if (on < NN * 0.01) return null;
+  if (!n) return null;
+  const big = Math.max(...sizes.slice(1)), keep = new Uint8Array(NN);
+  for (let p = 0; p < NN; p++) if (lab[p] && sizes[lab[p]] >= big * 0.06) keep[p] = 1;
+  // الفراغ يلي ما بيوصل لطرف الصورة بيصير من الصنف
+  const out = new Uint8Array(NN); let top = 0; const seen = new Uint8Array(NN);
+  for (let i = 0; i < N; i++) for (const p of [i, (N - 1) * N + i, i * N, i * N + N - 1]) if (!keep[p] && !seen[p]) { seen[p] = 1; st[top++] = p; }
+  while (top) { const q = st[--top], x = q % N, y = (q / N) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue; const r = yy * N + xx; if (!keep[r] && !seen[r]) { seen[r] = 1; st[top++] = r; } } }
+  for (let p = 0; p < NN; p++) out[p] = seen[p] ? 0 : 1;
+  return out;
+}
+// بيرجع مربع 1080 أبيض والصنف بالنص (بلا خيال)، أو null إذا ما لقى صنف واضح
+async function cutOutWhite(cv) {
+  const W = cv.width, H = cv.height;
+  // 1) مرة على كل الصورة لنعرف وين الصنف
+  const r1 = await bgMaskAt(cv, 0, 0, W, H), N = r1.N; let x0 = N, y0 = N, x1 = -1, y1 = -1, on = 0;
+  for (let p = 0; p < N * N; p++) if (r1.a[p] > 0.5) { on++; const x = p % N, y = (p / N) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (on < N * N * 0.01) return null;
+  // 2) مرة تانية على الصنف بس (أدق، والورق حواليه بيصير خلفية)
+  let cx0 = x0 / N * W, cy0 = y0 / N * H, cw = (x1 - x0 + 1) / N * W, ch = (y1 - y0 + 1) / N * H;
+  const mgx = cw * 0.12 + 12, mgy = ch * 0.12 + 12; cx0 = Math.max(0, cx0 - mgx); cy0 = Math.max(0, cy0 - mgy);
+  cw = Math.min(W - cx0, cw + 2 * mgx); ch = Math.min(H - cy0, ch + 2 * mgy);
+  const { a, px } = await bgMaskAt(cv, cx0, cy0, cw, ch), NN = N * N;
+  // لون الورق/الطاولة من البكسلات اللي أكيد خلفية
+  const L = new Float32Array(NN), C1 = new Float32Array(NN), C2 = new Float32Array(NN), hist = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)]; let nb = 0;
+  for (let p = 0, i = 0; p < NN; p++, i += 4) { const r = px[i], g = px[i + 1], b = px[i + 2]; L[p] = (r + g + b) / 3; C1[p] = r - g; C2[p] = (r + g) / 2 - b; if (a[p] < 0.05) { hist[0][r]++; hist[1][g]++; hist[2][b]++; nb++; } }
+  const med = hh => { let c = 0; for (let v = 0; v < 256; v++) { c += hh[v]; if (c >= nb / 2) return v; } return 255; };
+  const hard = new Uint8Array(NN);
+  if (nb > NN * 0.05) {
+    const pr = med(hist[0]), pg = med(hist[1]), pb = med(hist[2]), pL = (pr + pg + pb) / 3, p1 = pr - pg, p2 = (pr + pg) / 2 - pb;
+    // بُعد كل بكسل عن برّا الصنف: الخيال بيكون عالأطراف بس، مش بنص الصنف
+    const dist = new Uint16Array(NN).fill(65535), q = new Int32Array(NN); let qh = 0, qt = 0; const D = Math.max(6, Math.round(N * 0.07));
+    for (let p = 0; p < NN; p++) if (a[p] <= 0.5) { dist[p] = 0; q[qt++] = p; }
+    while (qh < qt) { const c = q[qh++], d = dist[c] + 1; if (d > D) continue; const x = c % N;
+      for (const r of [c - 1, c + 1, c - N, c + N]) { if (r < 0 || r >= NN || (r === c - 1 && x === 0) || (r === c + 1 && x === N - 1)) continue; if (dist[r] > d) { dist[r] = d; q[qt++] = r; } } }
+    for (let p = 0; p < NN; p++) {
+      if (a[p] <= 0.5) continue; const x = p % N, y = (p / N) | 0;
+      // الخيال: عالطرف، رمادي أغمق شوي من الورق (مش أسود)، بنفس لونه، وناعم بلا كتابة ولا حواف
+      let gr = 0; if (x > 0 && y > 0 && x < N - 1 && y < N - 1) gr = Math.abs(L[p + 1] - L[p - 1]) + Math.abs(L[p + N] - L[p - N]);
+      const shadow = dist[p] <= D && Math.abs(C1[p] - p1) + Math.abs(C2[p] - p2) < 16 && L[p] < pL - 6 && L[p] > pL * 0.55 && gr < 22;
+      if (!shadow) hard[p] = 1;
+    }
+  } else for (let p = 0; p < NN; p++) hard[p] = a[p] > 0.5 ? 1 : 0;
+  const keep = bgCleanMask(hard, N); if (!keep) return null;
+  const t = document.createElement('canvas'); t.width = t.height = N; const tc = t.getContext('2d'); const mask = tc.createImageData(N, N);
+  let bx0 = N, by0 = N, bx1 = -1, by1 = -1;
+  for (let p = 0; p < NN; p++) if (keep[p]) { mask.data[p * 4 + 3] = 255; const x = p % N, y = (p / N) | 0; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
   tc.putImageData(mask, 0, 0);
-  const W = cv.width, H = cv.height, cut = document.createElement('canvas'); cut.width = W; cut.height = H;
-  const cc = cut.getContext('2d'); cc.drawImage(cv, 0, 0); cc.globalCompositeOperation = 'destination-in'; cc.imageSmoothingQuality = 'high'; cc.drawImage(t, 0, 0, W, H);
-  const bx = x0 / N * W, by = y0 / N * H, bw = (x1 - x0 + 1) / N * W, bh = (y1 - y0 + 1) / N * H;
+  const cut = document.createElement('canvas'); cut.width = Math.round(cw); cut.height = Math.round(ch);
+  const cc = cut.getContext('2d'); cc.drawImage(cv, cx0, cy0, cw, ch, 0, 0, cut.width, cut.height);
+  cc.globalCompositeOperation = 'destination-in'; cc.imageSmoothingEnabled = true; cc.imageSmoothingQuality = 'high'; cc.drawImage(t, 0, 0, cut.width, cut.height);
+  const bx = bx0 / N * cut.width, by = by0 / N * cut.height, bw = (bx1 - bx0 + 1) / N * cut.width, bh = (by1 - by0 + 1) / N * cut.height;
   const S2 = 1080, o = document.createElement('canvas'); o.width = o.height = S2; const oc = o.getContext('2d');
   oc.fillStyle = '#fff'; oc.fillRect(0, 0, S2, S2);
-  const k = Math.min(S2 * 0.84 / bw, S2 * 0.84 / bh, 2.2), dx = S2 / 2 - (bx + bw / 2) * k, dy = S2 / 2 - (by + bh / 2) * k;
-  oc.save(); oc.shadowColor = 'rgba(40,25,20,.2)'; oc.shadowBlur = 40; oc.shadowOffsetY = 20; oc.imageSmoothingQuality = 'high'; oc.drawImage(cut, dx, dy, W * k, H * k); oc.restore();
+  const k = Math.min(S2 * 0.86 / bw, S2 * 0.86 / bh, 2.2), dx = S2 / 2 - (bx + bw / 2) * k, dy = S2 / 2 - (by + bh / 2) * k;
+  oc.imageSmoothingQuality = 'high'; oc.drawImage(cut, dx, dy, cut.width * k, cut.height * k);
   return o;
 }
 
@@ -5034,13 +5129,16 @@ async function nameForBarcode(bc) {
   if (!n) { n = await nameFromOFF(bc); src = 'off'; }
   return n ? (NAME_CACHE[bc] = { n, src }) : null;
 }
-// قراءة الكتابة من الصورة (عربي وإنجليزي) على التلفون نفسه
+// قراءة الكتابة من الصورة على التلفون نفسه (Tesseract.js، Apache-2.0). الملفات بجذر الموقع وبتنزل مرة وحدة
 let OCRW = null;
 function ocrWorker() {
   if (!OCRW) OCRW = (async () => {
-    const T = await import('./ocr/tesseract.esm.min.js'), base = new URL('./ocr/', location.href).href;
-    const w = await (T.default || T).createWorker(['ara', 'eng'], 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false });
-    await w.setParameters({ tessedit_pageseg_mode: '3', user_defined_dpi: '300' }); return w;
+    const base = new URL('./', location.href).href;
+    const chk = await fetch(base + 'eng.traineddata.gz', { method: 'HEAD', cache: 'no-store' }).catch(() => null);
+    if (chk && chk.status === 404) throw new Error('OCR_MISSING');
+    const T = await import('./tesseract.esm.min.js');
+    const w = await (T.default || T).createWorker('eng', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false });
+    await w.setParameters({ tessedit_pageseg_mode: '11', user_defined_dpi: '300' }); return w;
   })().catch(e => { OCRW = null; throw e; });
   return OCRW;
 }
@@ -5059,6 +5157,23 @@ async function namesFromPhoto(cv) {
     .forEach(l => { const key = l.t.toLowerCase(); if (!seen.has(key)) { seen.add(key); out.push(l.t); } });
   return out.slice(0, 4);
 }
+
+/* ---------- الفرز: كل صنف بقسمه، وجوّا القسم المتشابه بالشكل بيجي جنب بعضه ---------- */
+// لون الصنف الغالب: إذا ما لقينا ماركة، المتشابه بالشكل بيجي جنب بعضه
+function hueGroup(cv) {
+  const N = 40, t = document.createElement('canvas'); t.width = t.height = N; const c = t.getContext('2d', { willReadFrequently: true }); c.drawImage(cv, 0, 0, N, N);
+  const d = c.getImageData(0, 0, N, N).data; let sx = 0, sy = 0, n = 0, dark = 0, tot = 0;
+  for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mn > 235) continue; tot++; if (mx < 60) dark++; if (mx - mn < 40) continue;
+    let h = mx === r ? (g - b) / (mx - mn) : mx === g ? 2 + (b - r) / (mx - mn) : 4 + (r - g) / (mx - mn); h = h * 60 * Math.PI / 180; sx += Math.cos(h); sy += Math.sin(h); n++; }
+  if (tot && dark / tot > 0.45) return 'HDK';
+  if (n < 20) return 'HNT';
+  const h = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360; return 'H' + String(Math.round(h / 30) % 12).padStart(2, '0');
+}
+// القسم من اسم الملف (الصور الجاهزة اللي بتجي من برا: 01-sweets-003.jpg)
+const secFromName = n => { const m = /(?:^|[^a-z])(meat|veg|deli|nuts|sweets|breakfast|coffee|milk|sauces|canned|food|clean)(?:[^a-z]|$)/i.exec(String(n || '')); return m ? m[1].toLowerCase() : ''; };
+// آخر قسم اخترته بيضل محفوظ: بتختار «الحلويات» مرة وبتصوّر كل الحلويات ورا بعض
+const lastRecvSec = () => { try { const v = localStorage.getItem('almaya-recv-sec'); return OSEC_MAP[v] ? v : 'food'; } catch (e) { return 'food'; } };
+const keepRecvSec = v => { try { localStorage.setItem('almaya-recv-sec', v); } catch (e) {} };
 
 /* ---------- الدفعة اللي بينضاف عليها الاستلام: آخر دفعة «وصلنا جديد»، أو دفعة جديدة بلا تواريخ ---------- */
 async function recvBatchId(want) {
@@ -5080,10 +5195,11 @@ function recvSheet(v, keep, setId, item) {
     <div class="rvph" id="rvPh" role="button" tabindex="0"><span class="rvempty">${ic('camera')}<b>صوّر الصنف</b><small>حطّه على طاولة وصوّره من قدّام، لحاله بالصورة</small></span></div>
     <div class="chips rvmode" id="rvMode" hidden><button type="button" class="chip pick on" data-m="w">خلفية بيضاء</button><button type="button" class="chip pick" data-m="o">الصورة الأصلية</button><button type="button" class="chip" data-m="r">${ic('camera')} صوّر من جديد</button></div>
     <input type="file" id="rvFile" class="hide" accept="image/*" capture="environment">
+    ${edit ? `<div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn line" id="rvRot" style="flex:1">↻ تدوير الصورة</button><button type="button" class="btn line" id="rvRot2" style="flex:1">↺ تدوير بالعكس</button></div>` : ''}
     <label class="f" style="margin-top:12px" ${edit ? 'hidden' : ''}><span>اسم الصنف <small class="nmsrc" id="rvSrc"></small></span><input class="in" name="nm" maxlength="80" placeholder="بيطلع لحاله بعد الكود والصورة" value="${esc(item?.name || '')}"></label>
     <div class="chips nmsug" id="rvSug" hidden></div>
     <p class="fsec" style="margin:4px 0 6px;font-size:13px">القسم</p>
-    <div class="chips" id="rvSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === (keep?.sec || 'food') ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
+    <div class="chips" id="rvSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === (item?.sec || keep?.sec || 'food') ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div class="err" id="rvErr"></div>
     <button class="btn full" id="rvSave" style="margin-top:12px">${ic('check')} ${edit ? 'حفظ' : 'حفظ والصنف التالي'}</button>
     ${edit && can('offers') ? `<button type="button" class="btn line full" id="rvDel" style="margin-top:8px;color:var(--red)">${ic('trash')} حذف من «وصلنا جديد»</button>` : ''}
@@ -5112,6 +5228,16 @@ function recvSheet(v, keep, setId, item) {
     q('rvMode').querySelectorAll('[data-m=w],[data-m=o]').forEach(b => b.classList.toggle('on', b.dataset.m === (white ? mode : 'o')));
   };
   q('rvSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; q('rvSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
+  // الصنف المقلوب أو النايم: كل كبسة بتلفّه ربع دورة، وبينحفظ لما تكبس «حفظ»
+  const rotate = async dir => {
+    const el = q('rvPh').querySelector('img'); if (!el || busy) return;
+    if (!el.complete) await new Promise(r => { el.onload = r; el.onerror = r; });
+    const S2 = Math.max(el.naturalWidth, el.naturalHeight) || 1080, o = document.createElement('canvas'); o.width = o.height = S2; const c = o.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, S2, S2); c.translate(S2 / 2, S2 / 2); c.rotate(dir * Math.PI / 2); c.imageSmoothingQuality = 'high';
+    c.drawImage(el, -el.naturalWidth / 2, -el.naturalHeight / 2);
+    white = encodeUnder(o); orig = white; mode = 'w'; show(); q('rvMode').hidden = true;
+  };
+  q('rvRot') && (q('rvRot').onclick = () => rotate(1)); q('rvRot2') && (q('rvRot2').onclick = () => rotate(-1));
   const pick = () => { if (!busy) q('rvFile').click(); };
   q('rvPh').onclick = pick; q('rvPh').onkeydown = e => { if (e.key === 'Enter') pick(); };
   q('rvMode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return; if (b.dataset.m === 'r') return pick(); mode = b.dataset.m; show(); };
@@ -5210,12 +5336,15 @@ function edgesWhite(cv) {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (x > 2 && x < N - 3 && y > 2 && y < N - 3) continue; const i = (y * N + x) * 4; n++; if (d[i] > 236 && d[i + 1] > 236 && d[i + 2] > 236) w++; }
   return w / n > 0.92;
 }
-async function saveWhiteItem(sid, cv, sec, i = 0, ready = false) {
-  let img = null;
-  if (ready || edgesWhite(cv)) img = encodeUnder(padSquare(cv));
-  else try { const o = await cutOutWhite(cv); if (o) img = encodeUnder(o); } catch (e) { console.warn('bg', e); if (!BG_WARNED) { BG_WARNED = true; toast(bgWhy(e), 'bad'); } }
-  if (!img) img = encodeUnder(padSquare(cv));
-  const key = 'IMG-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase(), imgV = Date.now(), b = writeBatch(db);
+async function saveWhiteItem(sid, cv, sec, i = 0, ready = false, fname = '') {
+  let wc = null;
+  if (ready || edgesWhite(cv)) wc = padSquare(cv);
+  else try { wc = await cutOutWhite(cv); } catch (e) { console.warn('bg', e); if (!BG_WARNED) { BG_WARNED = true; toast(bgWhy(e), 'bad'); } }
+  if (!wc) wc = padSquare(cv);
+  const img = encodeUnder(wc);
+  const fs = secFromName(fname), grp = fs ? '' : hueGroup(wc);
+  if (fs) sec = fs;
+  const key = 'IMG-' + (grp ? grp + '-' : '') + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase(), imgV = Date.now(), b = writeBatch(db);
   b.set(doc(db, 'offerImages', key), { img, v: imgV, by: S.user.uid, at: serverTimestamp() });
   b.set(doc(db, 'newSets', sid, 'items', key), { barcode: key, nobc: true, name: '', sec, unit: 'قطعة', imgV, recv: true, by: S.user.uid, byName: S.profile.name || '', addedAt: Date.now() + i, updatedAt: serverTimestamp() });
   b.update(doc(db, 'newSets', sid), { updatedAt: serverTimestamp() });
@@ -5224,15 +5353,15 @@ async function saveWhiteItem(sid, cv, sec, i = 0, ready = false) {
 
 /* ---------- كاميرا ورا بعض: صوّر صنف ورا صنف، والشغل بيصير بالخلفية ---------- */
 async function burstCamera(v, setId) {
-  let stream = null, stop = false, sec = 'food', shot = 0, done = 0, queue = [], working = false, sid = null;
+  let stream = null, stop = false, sec = lastRecvSec(), shot = 0, done = 0, queue = [], working = false, sid = null;
   const s = sheet(`${sheetHead('صوّر ورا بعض')}<div class="bcam"><video playsinline muted autoplay></video><span class="bflash"></span><span class="bcount" id="bcC">0</span></div>
     <div class="chips" id="bcSec" style="margin-top:8px">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === sec ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div class="bcrow"><button type="button" class="bshut" id="bcShot" aria-label="صوّر"><span></span></button></div>
-    <p class="mute" id="bcT" style="text-align:center;margin:0 0 6px;font-size:13px">حط الصنف قدّام الكاميرا واضغط الزر. كل صورة بتتحط على أبيض لحالها.</p>
+    <p class="mute" id="bcT" style="text-align:center;margin:0 0 6px;font-size:13px">اختار القسم فوق، وصوّر كل أصناف القسم ورا بعض. كل صورة بتتحط على أبيض لحالها.</p>
     <div class="bkgrid" id="bcG"></div>
     <button type="button" class="btn full" id="bcDone" style="margin-top:12px">${ic('check')} خلصت</button>`, () => { stop = true; if (stream) stream.getTracks().forEach(t => t.stop()); });
   const q = id => s.el.querySelector('#' + id), vid = s.el.querySelector('.bcam video');
-  q('bcSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; q('bcSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
+  q('bcSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; keepRecvSec(sec); q('bcSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
   const status = () => { q('bcC').textContent = shot; q('bcT').textContent = shot ? `صوّرت ${shot} · جاهز ${done}${queue.length || working ? ' · عم جهّز الباقي…' : ' ✓'}` : q('bcT').textContent; };
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false });
@@ -5271,23 +5400,23 @@ function bulkPhotos(v, setId, ready = false) {
   inp.click();
 }
 async function bulkRun(v, setId, files, ready = false) {
-  files = files.slice(0, 150);
-  let stop = false, done = 0, sec = 'food';
+  files = files.slice(0, 150).sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { numeric: true }));
+  let stop = false, done = 0, sec = lastRecvSec();
   const s = sheet(`${sheetHead(ready ? 'إضافة صور جاهزة' : 'إضافة صور كتير')}<p class="mute" id="bkT" style="margin:-4px 0 8px">عم ضيف ${files.length} صورة… خلّي الصفحة مفتوحة.</p>
     <div class="bkbar"><span id="bkP"></span></div>
-    <p class="fsec" style="margin:12px 0 6px;font-size:13px">القسم (لكل الصور، وفيك تغيّره لكل صنف بعدين)</p>
+    <p class="fsec" style="margin:12px 0 6px;font-size:13px">القسم (الصور الجاهزة من برا بتاخد قسمها من اسمها لحالها، وفيك تغيّر قسم أي صنف بعدين)</p>
     <div class="chips" id="bkSec">${OSEC.map(x => `<button type="button" class="chip pick ${x[0] === sec ? 'on' : ''}" data-sec="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div class="bkgrid" id="bkG">${files.map((f, i) => `<div class="bkc" data-i="${i}"><span class="spin"></span></div>`).join('')}</div>
     <button type="button" class="btn line full" id="bkStop" style="margin-top:12px">إيقاف</button>`, () => { stop = true; });
   const q = id => s.el.querySelector('#' + id);
-  q('bkSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; q('bkSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
+  q('bkSec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; sec = b.dataset.sec; keepRecvSec(sec); q('bkSec').querySelectorAll('[data-sec]').forEach(x => x.classList.toggle('on', x === b)); };
   q('bkStop').onclick = () => { if (stop || done + 0 >= files.length) return s.close(); stop = true; q('bkStop').textContent = 'تمام'; };
   let sid;
   try { sid = await recvBatchId(setId); } catch (e) { q('bkT').textContent = errMsg(e); return; }
   for (let i = 0; i < files.length && !stop; i++) {
     const cell = s.el.querySelector(`[data-i="${i}"]`);
     try {
-      const cv = await fileCanvas(files[i]); const img = await saveWhiteItem(sid, cv, sec, i, ready); done++;
+      const cv = await fileCanvas(files[i]); const img = await saveWhiteItem(sid, cv, sec, i, ready, files[i].name); done++;
       if (cell) cell.innerHTML = `<img src="${img}" alt="">`;
     } catch (e) { if (cell) cell.innerHTML = `<small>ما انحفظت</small>`; console.warn('bulk', e); toast('ما انحفظت الصورة: ' + errMsg(e), 'bad'); }
     q('bkP').style.width = Math.round((i + 1) / files.length * 100) + '%';

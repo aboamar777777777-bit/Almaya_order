@@ -652,10 +652,30 @@ html.dark .poltabs{background:var(--bg)}html.dark .poltabs button,html.dark .pol
 .nwtag{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;background:#e8b923;color:#150c21;font-size:12px;font-weight:900}.nwtag svg{width:12px;height:12px}
 .nwgo{flex:none;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center}.nwgo svg{width:18px;height:18px;transform:scaleX(-1)}
 .ad.noimg.ny{background:linear-gradient(120deg,#150c21 0%,#2a0f2b 55%,#5c0b1c 100%)}.ad.ny .acta{color:#5c0b1c}
+
+/* ---- تحديث 19: انطباع أول بروفيشنال ---- */
+.boot{min-height:100dvh;background:var(--bg);padding:calc(12px + var(--top)) 16px 0}
+.boot .bt{display:flex;align-items:center;gap:10px;padding:2px 2px 14px}.boot .bt img{width:38px;height:40px;object-fit:contain;animation:bootp 1.4s ease-in-out infinite}
+.boot .bt b{font-size:15px;font-weight:800;letter-spacing:.6px;color:var(--red)}.boot .bt small{display:block;font-size:12px;color:var(--mute);font-weight:700}
+.boot i{display:block;border-radius:16px;background:linear-gradient(90deg,#ebe3e0 0%,#f8f4f3 40%,#ebe3e0 80%);background-size:200% 100%;animation:shim 1.2s linear infinite}
+.boot .b1{height:50px;margin-bottom:14px}.boot .b2{height:170px;border-radius:22px;margin-bottom:12px}.boot .b3{height:34px;margin-bottom:18px}
+.boot .row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}.boot .row i{height:190px;border-radius:22px}
+.boot .cir{display:flex;gap:14px}.boot .cir i{flex:none;width:62px;height:62px;border-radius:50%}
+@keyframes bootp{50%{transform:scale(.92);opacity:.75}}
+html.dark .boot i{background:linear-gradient(90deg,#221c1a 0%,#2c2523 40%,#221c1a 80%);background-size:200% 100%}
+.trust{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:2px -14px 12px;padding:2px 14px}.trust::-webkit-scrollbar{display:none}
+.trust span{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;background:#fff;border:1px solid var(--line);font-size:13px;color:var(--ink)}
+.trust span svg.i{width:17px;height:17px;color:var(--ok)}.trust b{font-weight:800}
+html.dark .trust span{background:#1d1816}
+.flyph{background:#fff}
+.ppimg.canzoom{cursor:zoom-in}.ppimg .zhint{position:absolute;left:12px;top:calc(64px + var(--top));width:36px;height:36px;border-radius:18px;background:rgba(31,23,21,.45);color:#fff;display:grid;place-items:center;z-index:4;pointer-events:none}.ppimg .zhint svg.i{width:20px;height:20px}
+.zoomv{flex:1;display:grid;place-items:center;overflow:hidden;touch-action:none;background:#fff}.zoomv img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;transition:transform .08s linear;user-select:none;-webkit-user-select:none}
+.zhelp{margin:0;padding:10px 16px calc(14px + var(--bot));text-align:center;font-size:13px;color:#cfc4c0;background:#0f0b0a}
+@media (prefers-reduced-motion:reduce){.boot i,.boot .bt img{animation:none}}
 </style>
 </head>
 <body>
-<div id="page"><div class="spin" style="margin-top:40vh"></div></div>
+<div id="page"><div class="boot" aria-label="عم يحمّل"><div class="bt"><img src="mark.png" alt=""><span><b dir="ltr">AL-MAYA</b><small>المايا أونلاين</small></span></div><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="row"><i></i><i></i></div><div class="cir"><i></i><i></i><i></i><i></i><i></i></div></div></div>
 <div id="cartSlot"></div>
 <nav class="bnav hide" id="bnav" aria-label="القائمة"></nav>
 <script src="config.js"></script>
