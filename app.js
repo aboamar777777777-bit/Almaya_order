@@ -1283,7 +1283,7 @@ function freshCard(o) {
     <div class="fh"><b class="ltr">#${esc(o.code || o.id.slice(0, 5))}</b>${orderWorlds(o).map(w => `<span class="tag wtag ${w}">${esc(WORLD_TAG[w] ? WORLD_TAG[w][0] : w)}</span>`).join('')}<span class="tag ${st[1]}">${esc(st[0])}${o.claimedName && o.status !== 'new' ? ' · ' + esc(o.claimedName) : ''}</span>${o.preorder ? '<span class="tag">طلب مسبق</span>' : ''}${orderTags(o)}<span class="mute fago">${esc(ago(d))}</span></div>
     <div class="fcust"><b>${esc(o.name)}</b> · <span dir="ltr">${esc(o.phone)}</span></div>
     ${o.address ? `<div class="mute" style="font-size:14px">${esc(o.address)}</div>` : ''}
-    ${o.hasList && !items.length ? `<div class="note-box">${ic('image')}<span>الزبون بعت صورة قائمة. افتح «محادثة» لتشوفها.</span></div>` : ''}<ul class="fitems">${items.slice(0, 4).map(it => `<li><span>${esc(it.name)}${optX(it) ? ` <small class="opt">${esc(optX(it))}</small>` : ''}</span><b>${esc(qtyText(it.qty, it.unit))}</b></li>`).join('')}${items.length > 4 ? `<li class="mute">و ${items.length - 4} أصناف أخرى</li>` : ''}</ul>
+    ${o.hasList && !items.length ? `<div class="note-box">${ic('image')}<span>الزبون بعت صورة قائمة. افتح «محادثة» لتشوفها.</span></div>` : ''}<ul class="fitems">${items.slice(0, 4).map(it => `<li><span>${esc(it.name)}${optX(it) ? ` <small class="opt">${esc(optX(it))}</small>` : ''}</span><b>${esc(qtyText(it.qty, it.unit))}</b></li>`).join('')}${items.length > 4 ? `<li class="mute">و ${items.length - 4} أصناف أخرى</li>` : ''}</ul>${((items[0] || {}).sb || 's') !== 's' ? `<p class="mute" style="margin:6px 0 0;font-size:13px;font-weight:700;color:var(--warn,#b45309)">${ic('info')} ${esc(subPrefOf(o))}</p>` : ''}
     ${o.note ? `<div class="note-box">${ic('note')}<span>${esc(o.note)}</span></div>` : ''}${o.gift ? `<div class="note-box">${ic('gift')}<span>هدية لـ<b>${esc(o.gift.name)}</b>${o.gift.msg ? ` · «${esc(o.gift.msg)}»` : ''}</span></div>` : ''}
     <div class="ffoot"><span class="mute">${esc(o.payment || '')}${o.rating ? ' · ' + stars(o.rating) : ''}</span><b class="famt">${esc(money(o.total))}${fee ? `<small> + توصيل ${esc(num(fee))}</small>` : ''}</b></div>
     <div class="cact">${acts.join('')}</div></div>`;
@@ -1435,7 +1435,7 @@ function freshDetail(o, v) {
       ${o.usePts || o.ptsEarned ? `<dt>النقاط</dt><dd>${o.usePts ? 'طلب استعمال ' + esc(num(o.usePts)) : ''}${o.ptsEarned ? ' · ربح ' + esc(num(o.ptsEarned)) : ''}${o.ref ? ' · كود صديق ' + esc(o.ref) : ''}</dd>` : ''}
       ${o.claimedName ? `<dt>المجهّز</dt><dd>${esc(o.claimedName)}</dd>` : ''}${o.cancelReason ? `<dt>سبب الإلغاء</dt><dd>${esc(o.cancelReason)}</dd>` : ''}${o.canceledByCustomer ? '<dt>الإلغاء</dt><dd>ألغاه الزبون</dd>' : ''}
       ${o.rating ? `<dt>التقييم</dt><dd>${stars(o.rating)}${o.ratingNote ? `<div class="mute" style="font-weight:500">${esc(o.ratingNote)}</div>` : ''}</dd>` : ''}</dl>
-    ${o.note ? `<div class="note-box">${ic('note')}<span>${esc(o.note)}</span></div>` : ''}
+    ${o.note ? `<div class="note-box">${ic('note')}<span>${esc(o.note)}</span></div>` : ''}${subPrefOf(o) ? `<div class="note-box">${ic('info')}<span>${esc(subPrefOf(o))}</span></div>` : ''}
     <table class="t" style="margin-top:12px"><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>
       ${items.map((it, ii) => `<tr><td>${esc(it.name)}${optX(it) ? ` <b class="opt">${esc(optX(it))}</b>` : ''}${subsOf(o)[ii] ? ` <span class="tag warn">${subsOf(o)[ii].none ? 'خالص' : 'بديل: ' + esc(subsOf(o)[ii].name)}</span>` : ''}${it.w === 'hall' ? ' <span class="tag wtag hall">الصالة</span>' : ''}${it.offer ? ' <span class="tag red">عرض</span>' : ''}</td><td>${esc(qtyText(it.qty, it.unit))}</td><td>${esc(num(it.price))}</td><td class="n">${esc(num(it.total))}</td></tr>`).join('')}
       <tr><td colspan="3">مجموع الأصناف${Object.keys(subsOf(o)).length ? ' (بعد البدائل)' : ''}</td><td class="n">${esc(num(adjustedTotal(o)))}</td></tr>
@@ -2626,7 +2626,7 @@ function pickList(o) {
     const n = items.length, d = items.filter(it => done[it.i]).length;
     let lastSec = null;
     s.el.querySelector('#pkW').innerHTML = `${sheetHead('قائمة تجهيز #' + (o.code || ''))}
-      <div class="pkhead"><div class="vprog"><i style="width:${n ? Math.round(d / n * 100) : 0}%"></i></div><b>${d} / ${n}</b></div>
+      ${subPrefOf(o) ? `<div class="note-box" style="margin-bottom:8px">${ic('info')}<span>${esc(subPrefOf(o))}</span></div>` : ''}<div class="pkhead"><div class="vprog"><i style="width:${n ? Math.round(d / n * 100) : 0}%"></i></div><b>${d} / ${n}</b></div>
       ${cur.gift ? `<div class="note-box">${ic('gift')}<span>هدية لـ<b>${esc(cur.gift.name)}</b> <span dir="ltr">${esc(cur.gift.phone || '')}</span>${cur.gift.msg ? `<br>بطاقة: «${esc(cur.gift.msg)}»` : ''}</span></div>` : ''}
       ${cur.note ? `<div class="note-box">${ic('note')}<span>${esc(cur.note)}</span></div>` : ''}
       ${cur.hasList ? `<button class="btn sm line full" id="pkList" style="margin-bottom:10px">${ic('image')} شوف صورة قائمة الزبون</button>` : ''}
@@ -3188,7 +3188,10 @@ async function dashExtras(v, rows) {
 
 /* ===================== تحديث 14 (الموظفين) ===================== */
 const siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
-const optX = it => [it.opt, it.amt ? 'بـ ' + num(it.amt) + ' د.ع' : ''].filter(Boolean).join(' · ');
+const optX = it => [it.opt, it.amt ? 'بـ ' + num(it.amt) + ' د.ع' : '', it.nt ? '✎ ' + it.nt : ''].filter(Boolean).join(' · ');
+// شو بدّو الزبون إذا صنف خلص (بيختاره وقت الطلب)
+const SUBP_TXT = { s: 'إذا صنف خلص: بدّلوه بشي مشابه', c: 'إذا صنف خلص: اتصلوا بالزبون أول', r: 'إذا صنف خلص: شيلوه من الطلب' };
+const subPrefOf = o => { const k = ((o.items || [])[0] || {}).sb; return SUBP_TXT[k] || ''; };
 async function qrSvg(text, cell = 6) {
   if (!window.qrcode) await loadScript('qr.js');
   const q = window.qrcode(0, 'M'); q.addData(text); q.make();

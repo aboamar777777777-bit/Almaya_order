@@ -12,7 +12,7 @@ const pushURL = () => String(PUSH.worker || CAT.pushWorker || '').trim().replace
 const pushReady = () => !!(pushURL() && PUSH.vapid);
 
 const BOUGHT_KEY = 'almaya-bought', EDIT_KEY = 'almaya-edit', INBOX_KEY = 'almaya-inbox', PREF_KEY = 'almaya-prefs', STSEEN_KEY = 'almaya-st-seen', ONB_KEY = 'almaya-onb';
-const FAV_KEY = 'almaya-fav', WATCH_KEY = 'almaya-watch', OPT_KEY = 'almaya-cart-opt', RECENT_KEY = 'almaya-recent-q', ADDR_KEY = 'almaya-addrs', SC_KEY = 'almaya-shared-cart', NOTE_KEY = 'almaya-note-add';
+const FAV_KEY = 'almaya-fav', WATCH_KEY = 'almaya-watch', OPT_KEY = 'almaya-cart-opt', RECENT_KEY = 'almaya-recent-q', ADDR_KEY = 'almaya-addrs', SC_KEY = 'almaya-shared-cart', NOTE_KEY = 'almaya-note-add', INOTE_KEY = 'almaya-item-notes', SUBP_KEY = 'almaya-sub-pref';
 const CART_KEY = 'almaya-fresh-cart', CARTI_KEY = 'almaya-cart-items', INFO_KEY = 'almaya-fresh-info', ORDERS_KEY = 'almaya-fresh-orders', THANKS_KEY = 'almaya-fresh-thanks', SUB_KEY = 'almaya-push-sub';
 const DEFAULT_THANKS = window.ALMAYA_THANKS || ['شكراً لاختيارك المايا.'];
 const SOCIAL_DEFAULT = { instagram: 'https://www.instagram.com/almaya.iq', tiktok: 'https://www.tiktok.com/@almaya.iq', facebook: '' };
@@ -395,6 +395,7 @@ function renderHome(soft) {
     <div class="h2row"><h2>خصومات</h2><a href="#d=all">كل العروض</a></div>
     <div class="discs">${['25', '50', '75'].map(b => `<a class="dc d${b}" href="#d=${b}"><small>خصومات حتى</small><b>${b}%</b><span>${store.S.highReady ? (cnt(b) ? cnt(b) + ' صنف' : 'قريباً') : '…'}</span></a>`).join('')}</div>
     ${row.length ? `<div class="h2row"><h2>${feat.length ? 'الأكثر طلباً' : 'عروض اليوم'}</h2><a href="#d=all">الكل</a></div><div class="hrow" id="frow">${row.map(mini).join('')}</div>` : ''}
+    <div id="rvHome"></div>
     ${flashCard()}${donateCard()}
     <div class="tools"><button data-tool="write"><span>${ic(I.list)}</span><b>اكتب قائمتك</b><small>ومنلاقيلك الأصناف</small></button><button data-tool="photo"><span>${ic(I.camera)}</span><b>صوّر قائمتك</b><small>ورقة بخط إيدك</small></button><button data-tool="family"><span>${ic(I.users)}</span><b>سلة العيلة</b><small>${sharedOn() ? 'إنت فيها الآن' : 'كل واحد بيزيد'}</small></button></div>
     <div class="tools2"><button id="scanBtn">${ic(I.scan)} امسح باركود منتج عندك</button>${videoState() ? `<button id="vidBtn">${ic(I.video)} تسوّق بالفيديو</button>` : ''}<button id="reqBtn">${ic(I.plus)} اطلب صنف مش موجود</button></div>
@@ -602,6 +603,10 @@ function openVideos(start = 0) {
 
 /* ---------- السلة والطلب ---------- */
 const cartLines = () => Object.entries(cart).map(([id, q]) => ({ it: itemOf(id), q })).filter(l => l.it && l.q > 0);
+// 15: شو نعمل إذا صنف خلص · 18: ملاحظة على كل صنف
+const SUBP = [['s', 'بدّلوه بشي مشابه'], ['c', 'اتصلوا فيني'], ['r', 'شيلوه من الطلب']];
+const itemNote = id => String((load(INOTE_KEY, {}) || {})[id] || '').trim().slice(0, 60);
+const setItemNote = (id, t) => { const m = load(INOTE_KEY, {}) || {}; t = String(t || '').trim().slice(0, 60); if (t) m[id] = t; else delete m[id]; save(INOTE_KEY, m); };
 const cartTotal = () => cartLines().filter(l => l.it.inStock).reduce((a, l) => a + priceOf(l.it) * l.q, 0);
 function renderCart() {
   const slot = document.getElementById('cartSlot');
@@ -676,6 +681,8 @@ async function openCart(opts = {}) {
       </div>
       <div class="grid2" id="whenRow"><label class="f"><span>اليوم</span><select class="in" name="fd">${days.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
         <label class="f"><span>الوقت</span><select class="in" name="sl">${slots.map(x => `<option ${info.slot === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>
+      <p style="font-weight:700;font-size:14px;margin:0 0 6px">إذا صنف خلص عندنا</p>
+      <div class="pays subp">${SUBP.map(([k, l]) => `<label><input type="radio" name="sb" value="${k}" ${(load(SUBP_KEY, 's') === k) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>
       <label class="f"><span>ملاحظة على الطلب (اختياري)</span><textarea class="in" name="t" rows="2" placeholder="مثلاً: الخضار طازجة، البيت الطابق التاني">${esc(load(NOTE_KEY, ''))}</textarea></label>
       <p style="font-weight:700;font-size:14px;margin:0 0 6px">طريقة الدفع</p>
       <div class="pays">${pays.map((p, i) => `<label><input type="radio" name="pay" value="${esc(p)}" ${(info.pay ? info.pay === p : i === 0) ? 'checked' : ''}>${esc(p)}</label>`).join('')}</div>
@@ -714,8 +721,8 @@ async function openCart(opts = {}) {
   const drawSug = () => { const box = s.el.querySelector('#sugBox'), list = cartSuggestions(); box.innerHTML = list.length ? `<div class="h2row" style="margin-top:10px"><h2 style="font-size:15px">بتنفعك كمان</h2></div><div class="hrow" id="sugRow">${list.map(mini).join('')}</div>` : ''; lazyImages(box); };
   const drawLines = () => {
     const lines = cartLines();
-    s.el.querySelector('#cl').innerHTML = lines.length ? lines.map(l => `<div class="ci ${l.it.inStock ? '' : 'bad'}"><div class="info"><b>${esc(l.it.name)}</b><small>${esc(money(priceOf(l.it)))} / ${esc(l.it.unit)}${cartAmt[l.it.id] ? ' · بـ ' + esc(money(cartAmt[l.it.id])) : ''}${cartOpt[l.it.id] ? ' · ' + esc(cartOpt[l.it.id]) : ''}${worldOf(CAT, l.it.sec) === 'hall' ? ' · الصالة' : ''}${l.it.inStock ? '' : ' · نفد، لن يُضاف للطلب'}</small></div>
-      ${stepper(l.it, l.q)}<span class="lt">${esc(num(priceOf(l.it) * l.q))}</span></div>`).join('') + `<div class="tot"><span>مجموع الأصناف</span><b>${esc(money(cartTotal()))}</b></div>` : '';
+    s.el.querySelector('#cl').innerHTML = lines.length ? lines.map(l => `<div class="ci ${l.it.inStock ? '' : 'bad'}"><div class="info"><b>${esc(l.it.name)}</b><small>${esc(money(priceOf(l.it)))} / ${esc(l.it.unit)}${cartAmt[l.it.id] ? ' · بـ ' + esc(money(cartAmt[l.it.id])) : ''}${cartOpt[l.it.id] ? ' · ' + esc(cartOpt[l.it.id]) : ''}${worldOf(CAT, l.it.sec) === 'hall' ? ' · الصالة' : ''}${l.it.inStock ? '' : ' · نفد، لن يُضاف للطلب'}</small>${l.it.inStock ? `<button type="button" class="cinote ${itemNote(l.it.id) ? 'on' : ''}" data-nt="${esc(l.it.id)}">${itemNote(l.it.id) ? '✎ ' + esc(itemNote(l.it.id)) : '+ ملاحظة على الصنف'}</button>` : ''}</div>
+      ${stepper(l.it, l.q)}<span class="lt">${esc(num(priceOf(l.it) * l.q))}</span></div>`).join('') + `<div class="tot"><span>مجموع الأصناف</span><b>${esc(money(cartTotal()))}</b></div><div class="cextra"><a href="#" data-pol2="returns">${ic(I.info)}التبديل والإرجاع</a>${waNum() && !edit ? `<a href="#" id="waSend">${ic(I.wa)}ابعت سلتك عالواتساب</a>` : ''}</div>` : '';
     if (!listImg && !edit && !lines.filter(l => l.it.inStock).length) s.close();
     drawFee();
   };
@@ -723,7 +730,18 @@ async function openCart(opts = {}) {
   drawLines(); drawAcc(); drawSug(); renderCart(); renderNav();
   if (L && info.phone) lcode(info.phone).then(async c => { myCode = c; const d = await getDoc(doc(db, 'loyalty', c)).catch(() => null); balance = d && d.exists() ? Math.max(0, Math.floor(Number(d.data().pts) || 0)) : 0; if (balance > 0) { s.el.querySelector('#loyF').innerHTML = `<label class="check loyc"><input type="checkbox" name="up">${ic(I.coin)} استعمل نقاطي: ${esc(num(balance))} نقطة = ${esc(money(balance * L.val))}</label>`; f.up.onchange = drawFee; } });
   const cl = s.el.querySelector('#cl');
-  cl.onclick = e => { onQtyClick(e); drawLines(); };
+  cl.onclick = e => {
+    const nb = e.target.closest('[data-nt]');
+    if (nb) { // ملاحظة على الصنف: بتنكتب بمكانها
+      const id = nb.dataset.nt, inp = document.createElement('input'); inp.className = 'in sm cinin'; inp.maxLength = 60; inp.value = itemNote(id); inp.placeholder = 'مثلاً: مفروم ناعم، حبات صغار…';
+      nb.replaceWith(inp); inp.focus(); const done = () => { setItemNote(id, inp.value); drawLines(); };
+      inp.addEventListener('keydown', k => { if (k.key === 'Enter') { k.preventDefault(); inp.blur(); } }); inp.addEventListener('blur', done, { once: true }); return;
+    }
+    if (e.target.closest('.cinin')) return;
+    const pl = e.target.closest('[data-pol2]'); if (pl) { e.preventDefault(); openAbout(pl.dataset.pol2); return; }
+    if (e.target.closest('#waSend')) { e.preventDefault(); sendCartWA(f); return; }
+    onQtyClick(e); drawLines();
+  };
   cl.oninput = e => { const t = e.target.closest('[data-q]'); if (!t) return; clearTimeout(t._t); t._t = setTimeout(() => { const v = parseFloat(latin(t.value).replace(/[٫,]/g, '.')); if (isFinite(v)) { setQty(t.dataset.q, v); drawLines(); } }, 700); };
   s.el.querySelector('#sugBox').onclick = e => { onQtyClick(e); setTimeout(() => { drawLines(); drawSug(); }, 50); };
   s.el.querySelector('#edX')?.addEventListener('click', e => { e.preventDefault(); save(EDIT_KEY, null); cart = {}; cartInfo = {}; cartOpt = {}; save(CART_KEY, cart); save(CARTI_KEY, cartInfo); save(OPT_KEY, cartOpt); cartAmt = {}; save(AMT_KEY, cartAmt); cartPing(); s.close(); route(true); toast('لغيت التعديل، وطلبك بقي متل ما هو'); });
@@ -754,7 +772,8 @@ async function openCart(opts = {}) {
     const err = s.el.querySelector('#oe'), b = s.el.querySelector('#ob'); err.textContent = '';
     if (CAT.open === false) return err.textContent = 'استقبال الطلبات متوقف حالياً';
     const lines = cartLines().filter(l => l.it.inStock);
-    const items = lines.map(l => ({ id: l.it.id, pid: l.it.pid || '', sec: l.it.sec || '', name: l.it.name, unit: l.it.unit, qty: l.q, price: priceOf(l.it), total: Math.round(priceOf(l.it) * l.q * 100) / 100, offer: !!(l.it.offer && l.it.offerPrice), w: worldOf(CAT, l.it.sec), ...(cartOpt[l.it.id] ? { opt: cartOpt[l.it.id] } : {}), ...(cartAmt[l.it.id] ? { amt: cartAmt[l.it.id] } : {}) }));
+    const items = lines.map(l => ({ id: l.it.id, pid: l.it.pid || '', sec: l.it.sec || '', name: l.it.name, unit: l.it.unit, qty: l.q, price: priceOf(l.it), total: Math.round(priceOf(l.it) * l.q * 100) / 100, offer: !!(l.it.offer && l.it.offerPrice), w: worldOf(CAT, l.it.sec), ...(cartOpt[l.it.id] ? { opt: cartOpt[l.it.id] } : {}), ...(cartAmt[l.it.id] ? { amt: cartAmt[l.it.id] } : {}), ...(itemNote(l.it.id) ? { nt: itemNote(l.it.id) } : {}), sb: (f.sb && f.sb.value) || 's' }));
+    if (f.sb) save(SUBP_KEY, f.sb.value);
     const total = items.reduce((a, x) => a + x.total, 0);
     if (!lines.length && !listImg) return err.textContent = 'السلة فارغة';
     if (lines.length > 150) return err.textContent = 'الطلب الواحد لحد 150 صنف، قسّمه على طلبين';
@@ -795,7 +814,7 @@ async function openCart(opts = {}) {
       save(INFO_KEY, { ...info, name, phone, address: gift || pickup() ? info.address || '' : address, pay: payment, area: a ? a.n : info.area, slot, loc: gift ? info.loc : loc, dm: pickup() && !donOnly() ? 'p' : 'd' });
       if (f.sv.checked && !gift && !pickup()) { const l = f.svl.value, list = load(ADDR_KEY, []).filter(x => x.l !== l); list.unshift({ l, a: address, area: a ? a.n : '', loc }); save(ADDR_KEY, list.slice(0, 4)); }
       save(ORDERS_KEY, [{ id: ref.id, code, at: Date.now() }, ...prev].slice(0, 10));
-      save(NOTE_KEY, ''); rememberBought(lines);
+      save(NOTE_KEY, ''); save(INOTE_KEY, {}); rememberBought(lines);
       if (sub && notifOn()) pushCall('/subscribe', { kind: 'customer', sub, tags: myTags() });
       if (sharedOn()) sharedOrdered();
       cart = {}; cartInfo = {}; cartOpt = {}; save(CART_KEY, cart); save(CARTI_KEY, cartInfo); save(OPT_KEY, cartOpt); cartAmt = {}; save(AMT_KEY, cartAmt); cartPing();
@@ -1251,6 +1270,14 @@ function checkWatch() {
 
 /* ---------- عن المايا + واتساب ---------- */
 const waNum = () => latin(CAT.waNumber || '').replace(/\D/g, '');
+// 20: الزبون اللي ما بيرتاح مع السلة بيبعتها عالواتساب، والموظف بيكمل معه هونيك
+function sendCartWA(f) {
+  const lines = cartLines().filter(l => l.it.inStock); if (!lines.length || !waNum()) return;
+  const L = lines.map(l => `• ${l.it.name} × ${num(l.q)} ${l.it.unit || ''}${cartOpt[l.it.id] ? ' (' + cartOpt[l.it.id] + ')' : ''}${itemNote(l.it.id) ? ' — ' + itemNote(l.it.id) : ''}`);
+  const nm = f && f.n ? f.n.value.trim() : '', ad = f && f.a ? f.a.value.trim() : '';
+  const t = ['مرحباً المايا، بدي اطلب:', ...L, `المجموع التقريبي: ${money(cartTotal())}`, nm ? `الاسم: ${nm}` : '', ad ? `العنوان: ${ad}` : ''].filter(Boolean).join('\n');
+  window.open(`https://wa.me/${waNum()}?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
+}
 function waFab() {
   document.querySelector('.wafab')?.remove();
   if (curView() !== 'home' || !waNum()) return;
@@ -1567,10 +1594,23 @@ function bindHome13(P) {
     const ft = document.getElementById('flT'), f2 = flashOn(); if (ft) { if (!f2) return route(true); ft.textContent = hms(f2.until - Date.now()); }
     const ifb = document.getElementById('iftar'); if (ifb) ifb.innerHTML = iftarHTML();
   }, 1000);
-  drawBest();
+  drawBest(); drawHomeReviews();
   if (!localStorage.getItem(ONB_KEY)) onboarding();
 }
 
+// 12: «آراء زبائننا» من التقييمات الحقيقية اللي وافقت عليها الإدارة (4 و5 نجوم وفيها كلام)
+let homeRv = null;
+async function drawHomeReviews() {
+  const box = document.getElementById('rvHome'); if (!box) return;
+  if (!homeRv) {
+    try { const sn = await getDocs(query(collection(db, 'reviews'), where('st', '==', 'ok'), limit(40)));
+      homeRv = sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => (r.stars || 0) >= 4 && String(r.text || '').trim().length >= 6)
+        .sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0)).slice(0, 10); } catch (e) { homeRv = []; }
+  }
+  const b2 = document.getElementById('rvHome'); if (!b2 || !homeRv.length) return;
+  b2.innerHTML = `<div class="h2row"><h2>آراء زبائننا</h2></div><div class="hrow hrv">${homeRv.map(r => `<button class="hrvc" data-rvit="${esc(r.item || '')}"><span class="rst">${'★'.repeat(Math.max(1, Math.min(5, r.stars || 5)))}</span><q>${esc(String(r.text).trim().slice(0, 140))}</q><small>${esc(r.name || 'زبون')}${r.iname ? ' · ' + esc(r.iname) : ''}</small></button>`).join('')}</div>`;
+  b2.onclick = e => { const c = e.target.closest('[data-rvit]'); if (!c) return; const it = itemOf(c.dataset.rvit); if (it) openProduct(it); };
+}
 /* ---- 64–68 معلومات الصنف ---- */
 let ratesCache = null;
 function ppInfo(it) {
