@@ -346,6 +346,7 @@ function startData() {
   stopData();
   const uid = S.user.uid, today = dayKey();
   S.todayKey = today;
+  setTimeout(() => { if (S.user) honorLoad(); }, 1500);
   S.unsubs.push(onSnapshot(doc(db, 'meta', 'settings'), s => {
     const first = !S.settingsLoaded;
     S.settings = { ...DEFAULTS, ...(s.data() || {}) }; S.settingsLoaded = true;
@@ -453,6 +454,7 @@ function renderShell() {
   <nav class="nav">${tabs.map(t => `<button data-tab="${t}"><span class="pill">${ic(TAB_INFO[t][1])}</span><span>${TAB_INFO[t][0]}</span>${t === 'chat' ? '<i class="dot hide" id="chatDot"></i>' : ''}${t === 'fresh' ? '<i class="badge hide" id="freshBadge"></i>' : ''}</button>`).join('')}</nav>`;
   updateTop();
   document.querySelector('.nav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+  if (S.honor) honorRibbon();
   document.getElementById('menuBtn').onclick = openMenu;
   document.getElementById('offBtn').onclick = openOffersStaff;
   const all = tabCandidates().concat(['users', 'settings']);
@@ -1540,7 +1542,7 @@ function loadThumbs(root) {
   });
 }
 
-const CAT_KEYS = ['open', 'cats', 'payments', 'notice', 'thanks', 'seasonsOn', 'seasonShift', 'hours', 'waNumber', 'flyers', 'flyersUntil', 'spaces', 'social', 'secs', 'pushWorker', 'about', 'areas', 'slots', 'payAccounts', 'loyalty', 'freeOver', 'minOrder', 'pickup', 'iftarOn', 'iftarShift', 'suhoorShift', 'wheel', 'video', 'donate', 'tiers', 'legal', 'newFlyers', 'newUntil', 'newFrom', 'newSetId'];
+const CAT_KEYS = ['open', 'cats', 'payments', 'notice', 'thanks', 'seasonsOn', 'seasonShift', 'hours', 'waNumber', 'flyers', 'flyersUntil', 'spaces', 'social', 'secs', 'pushWorker', 'about', 'areas', 'slots', 'payAccounts', 'loyalty', 'freeOver', 'minOrder', 'pickup', 'iftarOn', 'iftarShift', 'suhoorShift', 'wheel', 'video', 'donate', 'tiers', 'legal', 'newFlyers', 'newUntil', 'newFrom', 'newSetId', 'bday'];
 async function saveCatalog(mut) {
   const ref = doc(db, 'catalog', 'fresh');
   let cur, raw = {};
@@ -1918,6 +1920,9 @@ function pageSettings(v) {
     <p class="fsec">${ic('truck')} الطلب والتوصيل</p>
     <div class="grid2"><label class="f"><span>توصيل مجاني فوق (0 = بلا)</span><input class="in ltr" name="fo" inputmode="numeric" value="${esc(cat.freeOver || 0)}"></label><label class="f"><span>الحد الأدنى للطلب (0 = بلا)</span><input class="in ltr" name="mo" inputmode="numeric" value="${esc(cat.minOrder || 0)}"></label></div>
     <label class="check" style="margin-top:0"><input type="checkbox" name="pk" ${cat.pickup !== false ? 'checked' : ''}>خيار «استلام من المحل» للزبون</label>
+    <p class="fsec">${ic('gift')} هدية عيد الميلاد</p>
+    <label class="check" style="margin-top:0"><input type="checkbox" name="bdOn" ${cat.bday && cat.bday.on ? 'checked' : ''}>الزبون بيحط تاريخ ميلاده، وبيومه بيطلعله كود هدية</label>
+    <div class="grid2"><label class="f"><span>كود الخصم (لازم يكون موجود بـ«أكواد الخصم»)</span><input class="in ltr" name="bdCode" maxlength="20" style="text-transform:uppercase" value="${esc((cat.bday && cat.bday.code) || '')}" placeholder="BIRTHDAY"></label><label class="f"><span>شو الهدية (بتطلع للزبون)</span><input class="in" name="bdTxt" maxlength="40" value="${esc((cat.bday && cat.bday.txt) || '')}" placeholder="خصم 10% على طلبك"></label></div>
     <p class="fsec">${ic('calendar')} رمضان: عدّاد الإفطار والسحور</p>
     <label class="check" style="margin-top:0"><input type="checkbox" name="io" ${cat.iftarOn !== false ? 'checked' : ''}>أظهر العدّاد برمضان (توقيت بغداد التقريبي)</label>
     <div class="grid2"><label class="f"><span>تعديل الإفطار (دقائق ±)</span><input class="in ltr" name="is" inputmode="numeric" value="${esc(cat.iftarShift || 0)}"></label><label class="f"><span>تعديل الإمساك (دقائق ±)</span><input class="in ltr" name="ss" inputmode="numeric" value="${esc(cat.suhoorShift || 0)}"></label></div>
@@ -1981,7 +1986,7 @@ function pageSettings(v) {
       const video = { on: f.vo.checked, from: Math.max(0, Math.min(23, Math.round(parseAmount(f.vf.value) || 0))), to: Math.max(1, Math.min(24, Math.round(parseAmount(f.vt.value) || 0))) };
       const donate = { on: f.do.checked, name: f.dn.value.trim().slice(0, 60) || 'سلة صائم', price: Math.max(0, Math.round(parseAmount(f.dp.value) || 0)), desc: f.dd.value.trim().slice(0, 120), partner: f.dg.value.trim().slice(0, 60) };
       const wheel = { on: f.wo.checked, prizes: f.wp.value.split(/[,،\s]+/).map(x => Math.round(parseAmount(x) || 0)).filter(x => x > 0).slice(0, 12) };
-      await saveCatalog(c => ({ ...c, about, legal, areas, slots, payAccounts, loyalty, wheel, tiers, video, donate, freeOver: Math.max(0, parseAmount(f.fo.value) || 0), minOrder: Math.max(0, parseAmount(f.mo.value) || 0), pickup: f.pk.checked, iftarOn: f.io.checked, iftarShift: Math.round(parseAmount(f.is.value) || 0), suhoorShift: Math.round(parseAmount(f.ss.value) || 0), notice: f.n.value.trim(), payments: pays, hours: { from, to }, waNumber: keyPhone(f.wa.value), seasonsOn: f.so.checked, seasonShift: Number(f.sh.value), thanks: th.join('\n') === def ? [] : th, social: { instagram: cleanUrl(f.ig.value), tiktok: cleanUrl(f.tt.value), facebook: cleanUrl(f.fb.value), whatsapp: '' } }));
+      await saveCatalog(c => ({ ...c, about, legal, areas, slots, payAccounts, loyalty, wheel, tiers, video, donate, bday: { on: f.bdOn.checked && !!f.bdCode.value.trim(), code: f.bdCode.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20), txt: f.bdTxt.value.trim().slice(0, 40) }, freeOver: Math.max(0, parseAmount(f.fo.value) || 0), minOrder: Math.max(0, parseAmount(f.mo.value) || 0), pickup: f.pk.checked, iftarOn: f.io.checked, iftarShift: Math.round(parseAmount(f.is.value) || 0), suhoorShift: Math.round(parseAmount(f.ss.value) || 0), notice: f.n.value.trim(), payments: pays, hours: { from, to }, waNumber: keyPhone(f.wa.value), seasonsOn: f.so.checked, seasonShift: Number(f.sh.value), thanks: th.join('\n') === def ? [] : th, social: { instagram: cleanUrl(f.ig.value), tiktok: cleanUrl(f.tt.value), facebook: cleanUrl(f.fb.value), whatsapp: '' } }));
       audit('إعدادات الصفحة', 'صفحة الزبائن', ''); s.close(); toast('تم الحفظ', 'good'); if (S.tab === 'stock') VIEWS.stock(v, true);
     } catch (x) { toast(errMsg(x), 'bad'); }
   };
@@ -2860,6 +2865,7 @@ async function statsOnDone(freshId) {
   try {
     const os = await getDoc(doc(db, 'freshOrders', freshId)); if (!os.exists()) return;
     const o = os.data(), subs = o.subs || {}, ans = o.subAns || {}, items = {};
+    honorBump(o);
     (o.items || []).forEach((it, i) => {
       if (String(it.id || '')[0] === '_') return;
       const sb = subs[i]; if (sb && (sb.none || ans[i] !== 'ok')) return;
@@ -3491,6 +3497,77 @@ function tierMult(earnedBefore) {
   const T = (S.catalog || {}).tiers || {}; if (!T.on || !Array.isArray(T.list)) return 1;
   let x = 1; T.list.map(t => ({ min: Number(t.min) || 0, x: Number(t.x) || 1 })).sort((a, b) => a.min - b.min).forEach(t => { if (earnedBefore >= t.min) x = t.x; });
   return Math.max(1, Math.min(5, x));
+}
+/* ---------- الموظف المثالي للشهر (للمجهّزين) ----------
+   كل طلب بيخلص بيزيد عدّاد المجهّز اللي استلمه بـ stats/honor-YYYY-MM.
+   أول ما يبلش الشهر، صاحب أعلى رقم بالشهر اللي قبله هو «الموظف المثالي»:
+   اسمه بيطلع فوق عند كل الموظفين، وهو بتطلعله رسالة تهانينا مرة وحدة. */
+const HONOR_MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+const honorKey = (d = new Date()) => 'honor-' + monthKey(d);
+const honorPrevDate = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d; };
+const honorMonthName = m => { const [y, mm] = String(m || '').split('-'); return (HONOR_MONTHS[Number(mm) - 1] || '') + (y ? ' ' + y : ''); };
+const honorRank = d => Object.entries((d && d.c) || {}).map(([uid, x]) => ({ uid, name: x.nm || '—', n: Number(x.n) || 0 })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+// بيتنادى لما الطلب يخلص (من statsOnDone)
+function honorBump(o) {
+  if (!o || !o.claimedBy) return;
+  setDoc(doc(db, 'stats', honorKey()), { month: monthKey(), c: { [o.claimedBy]: { n: increment(1), nm: String(o.claimedName || '').slice(0, 40) } }, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+}
+// مرة وحدة لكل شهر: منحسب الطلبات اللي خلصت قبل ما تنزل هالميزة (صاحب المحل أو المدير بس)
+async function honorBackfill(d) {
+  const key = honorKey(d), ref = doc(db, 'stats', key), s = await getDoc(ref).catch(() => null);
+  if (s && s.exists() && s.data().bf) return s.data();
+  const start = monthKey(d) + '-01', n = new Date(d.getFullYear(), d.getMonth() + 1, 1), end = monthKey(n) + '-01';
+  const rows = rowsOf(await getDocs(query(collection(db, 'freshOrders'), where('day', '>=', start), where('day', '<', end))));
+  const c = {}; rows.filter(o => o.status === 'done' && o.claimedBy).forEach(o => { const x = c[o.claimedBy] || (c[o.claimedBy] = { n: 0, nm: String(o.claimedName || '').slice(0, 40) }); x.n++; });
+  const data = { month: monthKey(d), bf: true, c, updatedAt: serverTimestamp() };
+  await setDoc(ref, data, { merge: true }); return data;
+}
+async function honorLoad() {
+  try {
+    const mgr = isOwner() || S.profile.role === 'admin';
+    let prev = null, cur = null, cfg = null;
+    if (mgr) { prev = await honorBackfill(honorPrevDate()).catch(() => null); cur = await honorBackfill(new Date()).catch(() => null); }
+    const [p, c, g] = await Promise.all([getDoc(doc(db, 'stats', honorKey(honorPrevDate()))), getDoc(doc(db, 'stats', honorKey())), getDoc(doc(db, 'stats', 'honor-cfg'))].map(x => x.catch(() => null)));
+    prev = p && p.exists() ? p.data() : prev; cur = c && c.exists() ? c.data() : cur; cfg = g && g.exists() ? g.data() : {};
+    S.honor = { prev, cur, target: Number(cfg.target) || 0 };
+    honorRibbon(); honorCongrats();
+  } catch (e) { console.warn('honor', e); }
+}
+function honorWinner() { const h = S.honor; if (!h || !h.prev) return null; const r = honorRank(h.prev); return r[0] || null; }
+// شريط فوق عند كل الموظفين: اسم الموظف المثالي للشهر اللي راح
+function honorRibbon() {
+  let el = document.getElementById('honorBar'); const w = honorWinner();
+  if (!w) { el && el.remove(); return; }
+  const head = document.querySelector('header.top'); if (!head) return;
+  if (!el) { el = document.createElement('button'); el.id = 'honorBar'; el.className = 'honorbar'; head.insertAdjacentElement('afterend', el); el.onclick = honorSheet; }
+  const me = w.uid === S.user.uid, mine = honorRank(S.honor.cur).find(x => x.uid === S.user.uid), t = S.honor.target;
+  el.innerHTML = `<span class="hb-i">🏆</span><span class="hb-t"><small>الموظف المثالي لشهر ${esc(honorMonthName(S.honor.prev.month))}</small><b>${me ? 'إنت! ' : ''}${esc(w.name)} · ${w.n} طلب</b></span>${mine || t ? `<span class="hb-me">${mine ? mine.n : 0}${t ? ' / ' + t : ''}<small>إنت هالشهر</small></span>` : ''}`;
+}
+// رسالة تهانينا للفايز، مرة وحدة بالشهر
+function honorCongrats() {
+  const w = honorWinner(); if (!w || w.uid !== S.user.uid) return;
+  const k = 'almaya-honor-seen-' + S.honor.prev.month; try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) {}
+  const t = S.honor.target, pct = t ? Math.round(w.n / t * 100) : 0;
+  const s = sheet(`<div class="congrats"><div class="cg-conf" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.18}s;--c:${['#a61314', '#d6a834', '#17663a', '#2563eb'][i % 4]}"></i>`).join('')}</div>
+    <div class="cg-cup">🏆</div><h2>تهانينا يا ${esc(w.name.split(' ')[0])}!</h2>
+    <p>إنت <b>الموظف المثالي</b> لشهر ${esc(honorMonthName(S.honor.prev.month))}</p>
+    <p class="cg-n">${w.n} طلب${t && pct >= 100 ? ' · حققت التارجت 🎯' : ''}</p>
+    <p class="mute">اسمك طالع فوق عند كل الفريق هالشهر كله. شكراً لتعبك 💛</p>
+    <button class="btn" data-close>شكراً!</button></div>`);
+  try { navigator.vibrate && navigator.vibrate([80, 60, 120]); } catch (e) {}
+}
+// السباق هالشهر: كل مجهّز ووين وصل من التارجت
+function honorSheet() {
+  const h = S.honor || {}, r = honorRank(h.cur), t = h.target, w = honorWinner(), mgr = isOwner() || S.profile.role === 'admin';
+  const s = sheet(`<div class="sheet-h"><h3>🏆 الموظف المثالي</h3><button class="icon-btn" data-close aria-label="إغلاق">${ic('x')}</button></div>
+    ${w ? `<div class="honor" style="margin-bottom:12px">${ic('star')}<span><small>الموظف المثالي لشهر ${esc(honorMonthName(h.prev.month))}</small><b>${esc(w.name)}</b><small>${w.n} طلب</small></span></div>` : ''}
+    <p class="fsec" style="margin-top:4px">السباق لشهر ${esc(honorMonthName(monthKey()))}${t ? ` · التارجت ${t} طلب` : ''}</p>
+    ${r.length ? r.map((x, i) => { const pct = t ? Math.min(100, Math.round(x.n / t * 100)) : Math.round(x.n / (r[0].n || 1) * 100);
+      return `<div class="hrow2 ${x.uid === S.user.uid ? 'me' : ''}"><span class="hr-k">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span><span class="hr-b"><b>${esc(x.name)}${x.uid === S.user.uid ? ' (إنت)' : ''}</b><span class="hr-bar"><i style="width:${pct}%"></i></span></span><span class="hr-n">${x.n}${t ? `<small>${Math.round(x.n / t * 100)}%</small>` : ''}</span></div>`; }).join('')
+      : '<div class="empty">لسا ما خلص ولا طلب هالشهر</div>'}
+    <p class="mute" style="font-size:13px;margin-top:10px">العدّ: كل طلب استلمه المجهّز وخلص. اللي بيجمع أكتر طلبات بآخر الشهر بيصير الموظف المثالي للشهر الجاي.</p>
+    ${mgr ? `<form id="hgF" class="row" style="gap:8px;margin-top:8px"><label class="f" style="flex:1;margin:0"><span>تارجت الشهر لكل مجهّز (عدد طلبات، 0 = بلا)</span><input class="in ltr" name="t" inputmode="numeric" value="${t || 0}"></label><button class="btn" style="align-self:flex-end">حفظ</button></form>` : ''}`);
+  s.el.querySelector('#hgF')?.addEventListener('submit', async e => { e.preventDefault(); const v = Math.max(0, Math.round(parseAmount(e.target.t.value) || 0)); try { await setDoc(doc(db, 'stats', 'honor-cfg'), { target: v, by: S.profile.name, at: serverTimestamp() }, { merge: true }); S.honor.target = v; toast('انحفظ التارجت', 'good'); s.close(); honorRibbon(); } catch (x) { toast(errMsg(x), 'bad'); } });
 }
 
 /* ---------------- offers maker (صانع العروض) ---------------- */

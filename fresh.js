@@ -12,7 +12,7 @@ const pushURL = () => String(PUSH.worker || CAT.pushWorker || '').trim().replace
 const pushReady = () => !!(pushURL() && PUSH.vapid);
 
 const BOUGHT_KEY = 'almaya-bought', EDIT_KEY = 'almaya-edit', INBOX_KEY = 'almaya-inbox', PREF_KEY = 'almaya-prefs', STSEEN_KEY = 'almaya-st-seen', ONB_KEY = 'almaya-onb';
-const FAV_KEY = 'almaya-fav', WATCH_KEY = 'almaya-watch', OPT_KEY = 'almaya-cart-opt', RECENT_KEY = 'almaya-recent-q', ADDR_KEY = 'almaya-addrs', SC_KEY = 'almaya-shared-cart', NOTE_KEY = 'almaya-note-add', INOTE_KEY = 'almaya-item-notes', SUBP_KEY = 'almaya-sub-pref';
+const FAV_KEY = 'almaya-fav', WATCH_KEY = 'almaya-watch', OPT_KEY = 'almaya-cart-opt', RECENT_KEY = 'almaya-recent-q', ADDR_KEY = 'almaya-addrs', SC_KEY = 'almaya-shared-cart', NOTE_KEY = 'almaya-note-add', BDAY_KEY = 'almaya-bday', INOTE_KEY = 'almaya-item-notes', SUBP_KEY = 'almaya-sub-pref';
 const CART_KEY = 'almaya-fresh-cart', CARTI_KEY = 'almaya-cart-items', INFO_KEY = 'almaya-fresh-info', ORDERS_KEY = 'almaya-fresh-orders', THANKS_KEY = 'almaya-fresh-thanks', SUB_KEY = 'almaya-push-sub';
 const DEFAULT_THANKS = window.ALMAYA_THANKS || ['شكراً لاختيارك المايا.'];
 const SOCIAL_DEFAULT = { instagram: 'https://www.instagram.com/almaya.iq', tiktok: 'https://www.tiktok.com/@almaya.iq', facebook: '' };
@@ -352,6 +352,29 @@ function homeNotices() {
     + (CAT.notice ? `<div class="notice">${esc(CAT.notice)}</div>` : '');
 }
 // شريط الثقة: بس الأشياء الصحيحة عندكم (الدفع عند الاستلام بيبيّن إذا مفعّل، والواتساب إذا في رقم)
+// 23: هدية عيد الميلاد. الإدارة بتحط كود خصم بالإعدادات، والزبون بيحط تاريخه مرة وحدة
+const bdayOn = () => !!(CAT.bday && CAT.bday.on && CAT.bday.code);
+const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+const bdayText = () => { const b = load(BDAY_KEY, null); return b ? `${b.d} ${MONTHS[b.m - 1] || ''}` : ''; };
+function bdayToday() {
+  const b = load(BDAY_KEY, null); if (!b || !bdayOn()) return false;
+  // يومه وبعده بيومين (إذا ما فتح التطبيق بنفس اليوم)
+  for (let k = 0; k <= 2; k++) { const d = new Date(); d.setDate(d.getDate() - k); if (d.getMonth() + 1 === b.m && d.getDate() === b.d) return true; }
+  return false;
+}
+function bdayCard() {
+  if (!bdayToday()) return '';
+  const nm = (load(INFO_KEY, {}).name || '').split(' ')[0];
+  return `<div class="bdayc"><span class="bi">🎂</span><span class="bt"><b>عيد ميلاد سعيد${nm ? ' يا ' + esc(nm) : ''}!</b><small>${esc(CAT.bday.txt || 'هدية من المايا')} · كودك: <b class="ltr">${esc(CAT.bday.code)}</b></small></span><button class="btn sm" id="bdCopy">نسخ الكود</button></div>`;
+}
+function bdaySheet() {
+  const b = load(BDAY_KEY, null), locked = b && b.at && Date.now() - b.at < 300 * 864e5;
+  const s = sheet(`${head('عيد ميلادك')}<p class="mute" style="margin:-4px 0 12px">بيوم عيد ميلادك بيطلعلك بالتطبيق كود هدية من المايا 🎁${locked ? '<br>التاريخ محفوظ، وما بيتغيّر إلا بعد سنة.' : '<br>انتبه: التاريخ بينحفظ مرة وحدة بالسنة.'}</p>
+    <div class="grid2"><label class="f"><span>اليوم</span><select class="in" id="bdD" ${locked ? 'disabled' : ''}>${Array.from({ length: 31 }, (_, i) => `<option ${b && b.d === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+    <label class="f"><span>الشهر</span><select class="in" id="bdM" ${locked ? 'disabled' : ''}>${MONTHS.map((m, i) => `<option value="${i + 1}" ${b && b.m === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
+    ${locked ? '<button class="btn line" data-close>تمام</button>' : '<button class="btn" id="bdSave">احفظ</button>'}`);
+  s.el.querySelector('#bdSave')?.addEventListener('click', () => { save(BDAY_KEY, { d: Number(s.el.querySelector('#bdD').value), m: Number(s.el.querySelector('#bdM').value), at: Date.now() }); s.close(); toast('انحفظ عيد ميلادك 🎂'); route(true); });
+}
 function trustStrip() {
   const cod = (CAT.payments && CAT.payments.length ? CAT.payments : ['نقداً عند الاستلام']).some(p => /نقد|استلام|كاش عند/.test(p));
   const L = [[I.truck || I.bag, 'توصيل لباب البيت'], cod ? [I.cash || I.tag, 'الدفع عند الاستلام'] : null, [I.leaf || I.clock, 'طازة كل يوم'], waNum() ? [I.wa || I.chat || I.bell, 'خدمة عالواتساب'] : null].filter(Boolean);
@@ -383,7 +406,7 @@ function renderHome(soft) {
     <button class="qsearch" id="qsBtn">${ic(I.search)}<span>ابحث عن صنف…</span>${SR ? `<i class="qmic">${ic(I.mic)}</i>` : ''}</button>
     <div class="ads" id="ads">${ads.map(adCard).join('')}</div>
     ${ads.length > 1 ? `<div class="dots" id="adDots">${ads.map(() => '<i></i>').join('')}</div>` : ''}
-    ${trustStrip()}
+    ${bdayCard()}${trustStrip()}
     ${newCard()}<div id="orderBanner"></div><div id="watchBox"></div>
     ${homeNotices()}${iftarCard()}${freeDeliveryBar(true)}
     <h2 class="h2">تسوّق حسب القسم</h2>
@@ -415,6 +438,7 @@ function renderHome(soft) {
   lazyImages(P);
   const box = P.querySelector('#ads'); if (keepScroll != null) box.scrollLeft = keepScroll; setupCarousel(box);
   P.querySelector('#nwBtn')?.addEventListener('click', openNewArrivals);
+  P.querySelector('#bdCopy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(CAT.bday.code); toast('نسخت الكود، حطّه بالسلة وقت الطلب ✓'); } catch (e) { toast('الكود: ' + CAT.bday.code); } });
   P.querySelector('#qsBtn').onclick = e => { if (e.target.closest('.qmic')) { location.hash = 'q='; setTimeout(() => document.getElementById('sMic')?.click(), 250); } else location.hash = 'q='; };
   P.querySelector('#bellBtn').onclick = () => notifOn() ? openInbox() : enableNotif();
   P.querySelector('#menuC').onclick = openPrefs;
@@ -608,6 +632,15 @@ const SUBP = [['s', 'بدّلوه بشي مشابه'], ['c', 'اتصلوا في�
 const itemNote = id => String((load(INOTE_KEY, {}) || {})[id] || '').trim().slice(0, 60);
 const setItemNote = (id, t) => { const m = load(INOTE_KEY, {}) || {}; t = String(t || '').trim().slice(0, 60); if (t) m[id] = t; else delete m[id]; save(INOTE_KEY, m); };
 const cartTotal = () => cartLines().filter(l => l.it.inStock).reduce((a, l) => a + priceOf(l.it) * l.q, 0);
+function netBar() {
+  let b = document.getElementById('netBar');
+  if (navigator.onLine) { b && b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'netBar'; b.className = 'netbar'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  b.innerHTML = `${ic(I.info)}<span>ما في نت هلّق. فيك تتصفّح وتعبّي سلتك، وبس يرجع النت بتكمّل طلبك.</span>`;
+}
+addEventListener('online', () => { netBar(); toast('رجع النت ✓'); });
+addEventListener('offline', netBar);
+setTimeout(netBar, 1200);
 function renderCart() {
   const slot = document.getElementById('cartSlot');
   if (curView() === 'home') { slot.innerHTML = ''; return; }
@@ -687,7 +720,7 @@ async function openCart(opts = {}) {
       <p style="font-weight:700;font-size:14px;margin:0 0 6px">طريقة الدفع</p>
       <div class="pays">${pays.map((p, i) => `<label><input type="radio" name="pay" value="${esc(p)}" ${(info.pay ? info.pay === p : i === 0) ? 'checked' : ''}>${esc(p)}</label>`).join('')}</div>
       <div id="accBox"></div>
-      <div class="cprow"><input class="in ltr" name="cp" maxlength="20" placeholder="كود خصم (اختياري)" style="text-transform:uppercase"><button type="button" class="btn sm line" id="cpB">طبّق</button></div><p class="mute" id="cpMsg" style="font-size:13px;margin:-6px 0 10px"></p>
+      <div class="cprow"><input class="in ltr" name="cp" maxlength="20" placeholder="كود خصم (اختياري)" style="text-transform:uppercase" value="${bdayToday() ? esc(CAT.bday.code) : ''}"><button type="button" class="btn sm line" id="cpB">طبّق</button></div><p class="mute" id="cpMsg" style="font-size:13px;margin:-6px 0 10px"></p>
       <div id="loyF"></div>
       ${L && L.ref && firstOrder ? `<label class="f"><span>كود صديق (اختياري)</span><input class="in ltr" name="rf" maxlength="10" placeholder="مثلاً K7Q2MX9A" style="text-transform:uppercase"></label>` : ''}
       </form>
@@ -771,6 +804,7 @@ async function openCart(opts = {}) {
     e.preventDefault();
     const err = s.el.querySelector('#oe'), b = s.el.querySelector('#ob'); err.textContent = '';
     if (CAT.open === false) return err.textContent = 'استقبال الطلبات متوقف حالياً';
+    if (!navigator.onLine) return err.textContent = 'ما في نت هلّق. سلتك محفوظة، وأول ما يرجع النت اكبس «تأكيد الطلب».';
     const lines = cartLines().filter(l => l.it.inStock);
     const items = lines.map(l => ({ id: l.it.id, pid: l.it.pid || '', sec: l.it.sec || '', name: l.it.name, unit: l.it.unit, qty: l.q, price: priceOf(l.it), total: Math.round(priceOf(l.it) * l.q * 100) / 100, offer: !!(l.it.offer && l.it.offerPrice), w: worldOf(CAT, l.it.sec), ...(cartOpt[l.it.id] ? { opt: cartOpt[l.it.id] } : {}), ...(cartAmt[l.it.id] ? { amt: cartAmt[l.it.id] } : {}), ...(itemNote(l.it.id) ? { nt: itemNote(l.it.id) } : {}), sb: (f.sb && f.sb.value) || 's' }));
     if (f.sb) save(SUBP_KEY, f.sb.value);
@@ -1206,7 +1240,13 @@ function openProduct(id, o = {}) {
     lazyImages(s.el);
     const P = s.el.querySelector('#pp');
     P.querySelector('#ppFav').onclick = e => { favToggle(it); e.currentTarget.classList.toggle('on', !!fav[id]); toast(fav[id] ? 'انضاف للمفضّلة' : 'انشال من المفضّلة'); if (curView() === 'home') route(true); };
-    P.querySelector('#ppShare').onclick = () => { const url = location.origin + location.pathname + `#p=${encodeURIComponent(id)}&pp=${encodeURIComponent(it.pid || '')}`; if (navigator.share) navigator.share({ title: it.name, text: `${it.name} — ${money(priceOf(it))} بالمايا`, url }).catch(() => {}); else { navigator.clipboard?.writeText(url); toast('تم نسخ الرابط'); } };
+    P.querySelector('#ppShare').onclick = async () => {
+      const url = location.origin + location.pathname + `#p=${encodeURIComponent(id)}&pp=${encodeURIComponent(it.pid || '')}`, text = `${it.name} — ${money(priceOf(it))} بالمايا`;
+      // 26: بطاقة حلوة فيها الصورة والشعار، إذا التلفون بيقدر يشارك صور، وإلا الرابط متل قبل
+      try { const im = P.querySelector('.ppimg img.real'), file = await shareCard(it, im);
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: it.name, text: text + '\n' + url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      if (navigator.share) navigator.share({ title: it.name, text, url }).catch(() => {}); else { navigator.clipboard?.writeText(url); toast('تم نسخ الرابط'); }
+    };
     P.querySelectorAll('[data-og]').forEach(b => b.onclick = () => { chosen[Number(b.dataset.og)] = b.dataset.ov; draw(); });
     const st = P.querySelector('.ppq .step');
     if (st) {
@@ -1235,6 +1275,25 @@ function openProduct(id, o = {}) {
   };
   draw();
   if (!store.S.parts || !Object.keys(store.S.index || {}).filter(pid => store.S.index[pid].c === it.sec).every(pid => store.S.parts[pid])) store.ensureSec(it.sec).then(() => { if (document.body.contains(s.el)) draw(); }).catch(() => {});
+}
+// بطاقة مشاركة 1080×1350: صورة الصنف، اسمه وسعره، وشعار المايا
+async function shareCard(it, im) {
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const ff = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  try { await document.fonts.load(`900 60px ${ff}`); } catch (e) {}
+  x.fillStyle = '#f7f4f2'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#a61314'; x.fillRect(0, 0, W, 150);
+  const logo = await new Promise(r => { const g = new Image(); g.onload = () => r(g); g.onerror = () => r(null); g.src = 'mark.png'; });
+  x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(W - 150, 25, 100, 100, 24) : x.rect(W - 150, 25, 100, 100); x.fill(); if (logo) x.drawImage(logo, W - 140, 35, 80, 80);
+  x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#fff'; x.font = `900 56px ${ff}`; x.fillText('المايا أونلاين', W - 180, 98);
+  x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(60, 200, W - 120, 780, 40) : x.rect(60, 200, W - 120, 780); x.fill();
+  if (im && im.naturalWidth) { const k = Math.min((W - 220) / im.naturalWidth, 680 / im.naturalHeight); const w = im.naturalWidth * k, h = im.naturalHeight * k; x.drawImage(im, (W - w) / 2, 250 + (680 - h) / 2, w, h); }
+  const wrap = (t, max) => { const out = []; let line = ''; String(t).split(' ').forEach(w => { const tt = line ? line + ' ' + w : w; if (x.measureText(tt).width > max && line) { out.push(line); line = w; } else line = tt; }); if (line) out.push(line); return out.slice(0, 2); };
+  x.textAlign = 'center'; x.fillStyle = '#1f1715'; x.font = `900 62px ${ff}`; wrap(it.name, W - 160).forEach((l, i) => x.fillText(l, W / 2, 1080 + i * 76));
+  x.fillStyle = '#a61314'; x.font = `900 58px ${ff}`; x.direction = 'ltr'; x.fillText(money(priceOf(it)), W / 2, 1240); x.direction = 'rtl';
+  x.fillStyle = '#6e625e'; x.font = `700 34px ${ff}`; x.fillText('اطلبه من المايا أونلاين', W / 2, 1305);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)); if (!blob) return null;
+  return new File([blob], 'al-maya.jpg', { type: 'image/jpeg' });
 }
 function zoomImage(src, title) {
   const s = sheet(`<div class="zoomv" id="zv"><img src="${esc(src)}" alt="${esc(title || '')}" draggable="false"></div><p class="zhelp">كبّر بإصبعين أو بكبستين</p>`, 'viewer zoomsheet');
@@ -1727,6 +1786,7 @@ function openPrefs() {
     <label class="pref">${ic(I.moon)}<span><b>الوضع الليلي</b><small>ألوان غامقة مريحة للعين بالليل</small></span><input type="checkbox" data-p="dark" ${p.dark ? 'checked' : ''}></label>
     <label class="pref">${ic(I.text)}<span><b>خط كبير</b><small>كل شي أكبر وأوضح</small></span><input type="checkbox" data-p="big" ${p.big ? 'checked' : ''}></label>
     <label class="pref">${ic(I.globe)}<span><b>English</b><small>Show the app in English</small></span><input type="checkbox" data-p="en" ${p.en ? 'checked' : ''}></label>
+    ${bdayOn() ? `<button class="pref" id="pfBday">${ic(I.gift)}<span><b>عيد ميلادك</b><small>${load(BDAY_KEY, null) ? 'محفوظ: ' + esc(bdayText()) + ' · بيوصلك كود هدية بيومه' : 'حطّه وبيوصلك كود هدية بيومه'}</small></span></button>` : ''}
     <button class="pref" id="pfInbox">${ic(I.bell)}<span><b>الإشعارات</b><small>${notifOn() ? 'مفعّلة · شوف كل اللي وصلك' : 'فعّل الإشعارات'}</small></span></button>
     <button class="pref" id="pfAbout">${ic(I.info)}<span><b>عن المايا</b><small>العنوان وأوقات الدوام</small></span></button>
     <button class="pref" id="pfOnb">${ic(I.star)}<span><b>شو بيعمل التطبيق؟</b><small>جولة سريعة</small></span></button>
@@ -1736,6 +1796,7 @@ function openPrefs() {
   s.el.addEventListener('change', e => { const c = e.target.closest('[data-p]'); if (!c) return; save(PREF_KEY, { ...prefs(), [c.dataset.p]: c.checked }); applyPrefs(); route(true); });
   s.el.querySelector('#pfInbox').onclick = () => { s.close(); notifOn() ? openInbox() : enableNotif(); };
   s.el.querySelector('#pfAbout').onclick = () => { s.close(); openAbout(); };
+  s.el.querySelector('#pfBday')?.addEventListener('click', () => { s.close(); bdaySheet(); });
   s.el.querySelector('#pfPol')?.addEventListener('click', () => { s.close(); openAbout('privacy'); });
   s.el.querySelector('#pfWipe')?.addEventListener('click', async () => {
     s.close();
