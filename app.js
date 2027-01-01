@@ -562,6 +562,7 @@ async function saveOrder({ phone, name, address, amount, note, courier, custNote
   b.set(doc(db, 'customerTotals', phone), { total: increment(amount), updatedAt: serverTimestamp() }, { merge: true });
   const commit = b.commit();
   if (freshId) commit.then(() => { pushNotify('order', freshId); loyaltyOnDone(freshId); statsOnDone(freshId); stockOnDone(freshId); }).catch(() => {});
+  if (S.profile.role === 'driver') commit.then(() => honorBump(monthKey(when), uid, S.profile.name, 1, amount)).catch(() => {});
   if (back) commit.then(() => backStats(phone, name, when)).catch(() => {});
   upsertCustomer(phone, name, address, custNote).catch(e => console.warn('customer', e));
   rememberCourier(courier);
@@ -655,6 +656,7 @@ function orderDetail(o) {
       if (!(await ask('هل أنت متأكد من حذف هذه الفاتورة؟', 'حذف', `${o.customerName} · ${money(o.amount)}`))) return;
       try {
         const b = writeBatch(db); b.delete(doc(db, 'orders', o.id)); b.delete(doc(db, 'photos', o.id)); await b.commit();
+        if (o.driverUid && (o.month || o.day)) honorBump(o.month || String(o.day).slice(0, 7), o.driverUid, '', -1, -(Number(o.amount) || 0));
         updateDoc(doc(db, 'customerStats', o.customerPhone), { count: increment(-1), updatedAt: serverTimestamp() }).catch(() => {});
         updateDoc(doc(db, 'customerTotals', o.customerPhone), { total: increment(-(Number(o.amount) || 0)), updatedAt: serverTimestamp() }).catch(() => {});
         s.close(); toast('تم حذف الفاتورة', 'good'); S.agg = null; S.refresh && S.refresh();
@@ -685,6 +687,7 @@ function editOrder(o) {
       await updateDoc(doc(db, 'orders', o.id), { customerName: f.n.value.trim(), address: f.a.value.trim(), amount, courier: f.eC.value.trim(), note: f.t.value.trim(), editedAt: serverTimestamp(), editedBy: S.user.uid });
       const diff = amount - (Number(o.amount) || 0);
       if (diff) updateDoc(doc(db, 'customerTotals', o.customerPhone), { total: increment(diff), updatedAt: serverTimestamp() }).catch(() => {});
+      if (diff && o.driverUid && (o.month || o.day)) honorBump(o.month || String(o.day).slice(0, 7), o.driverUid, '', 0, diff);
       s.close(); toast('تم حفظ التعديل', 'good'); S.agg = null; S.refresh && S.refresh();
     } catch (x) { f.querySelector('#eErr').textContent = errMsg(x); }
   };
@@ -2865,7 +2868,6 @@ async function statsOnDone(freshId) {
   try {
     const os = await getDoc(doc(db, 'freshOrders', freshId)); if (!os.exists()) return;
     const o = os.data(), subs = o.subs || {}, ans = o.subAns || {}, items = {};
-    honorBump(o);
     (o.items || []).forEach((it, i) => {
       if (String(it.id || '')[0] === '_') return;
       const sb = subs[i]; if (sb && (sb.none || ans[i] !== 'ok')) return;
@@ -3499,28 +3501,30 @@ function tierMult(earnedBefore) {
   return Math.max(1, Math.min(5, x));
 }
 /* ---------- الموظف المثالي للشهر (للمجهّزين) ----------
-   كل طلب بيخلص بيزيد عدّاد المجهّز اللي استلمه بـ stats/honor-YYYY-MM.
-   أول ما يبلش الشهر، صاحب أعلى رقم بالشهر اللي قبله هو «الموظف المثالي»:
+   العدّ من فواتير المجهّزين (مجموعة orders): كل فاتورة بتزيد عدّاد صاحبها بـ stats/prep-YYYY-MM (عدد + مبيعات).
+   أول ما يبلش الشهر، صاحب أكتر طلبات بالشهر اللي قبله هو «الموظف المثالي»:
    اسمه بيطلع فوق عند كل الموظفين، وهو بتطلعله رسالة تهانينا مرة وحدة. */
 const HONOR_MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
-const honorKey = (d = new Date()) => 'honor-' + monthKey(d);
+const honorKey = (d = new Date()) => 'prep-' + (typeof d === 'string' ? d : monthKey(d));
 const honorPrevDate = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d; };
 const honorMonthName = m => { const [y, mm] = String(m || '').split('-'); return (HONOR_MONTHS[Number(mm) - 1] || '') + (y ? ' ' + y : ''); };
-const honorRank = d => Object.entries((d && d.c) || {}).map(([uid, x]) => ({ uid, name: x.nm || '—', n: Number(x.n) || 0 })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
-// بيتنادى لما الطلب يخلص (من statsOnDone)
-function honorBump(o) {
-  if (!o || !o.claimedBy) return;
-  setDoc(doc(db, 'stats', honorKey()), { month: monthKey(), c: { [o.claimedBy]: { n: increment(1), nm: String(o.claimedName || '').slice(0, 40) } }, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+const honorRank = d => Object.entries((d && d.c) || {}).map(([uid, x]) => ({ uid, name: x.nm || '—', n: Number(x.n) || 0, a: Number(x.a) || 0 })).filter(x => x.n > 0).sort((a, b) => b.n - a.n || b.a - a.a || a.name.localeCompare(b.name));
+// بيتنادى لما المجهّز يحفظ فاتورة (+1)، أو يحذفها (-1)، أو يعدّل مبلغها (فرق المبلغ بس)
+function honorBump(month, uid, name, dn, da) {
+  if (!uid || !month) return;
+  setDoc(doc(db, 'stats', honorKey(month)), { month, c: { [uid]: { n: increment(dn), a: increment(Number(da) || 0), ...(name ? { nm: String(name).slice(0, 40) } : {}) } }, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
 }
-// مرة وحدة لكل شهر: منحسب الطلبات اللي خلصت قبل ما تنزل هالميزة (صاحب المحل أو المدير بس)
+// مرة وحدة لكل شهر: منحسب فواتير الشهر كلها من الأول (صاحب المحل أو المدير بس)، والمجهّزين بس (مش الإدارة)
 async function honorBackfill(d) {
   const key = honorKey(d), ref = doc(db, 'stats', key), s = await getDoc(ref).catch(() => null);
   if (s && s.exists() && s.data().bf) return s.data();
-  const start = monthKey(d) + '-01', n = new Date(d.getFullYear(), d.getMonth() + 1, 1), end = monthKey(n) + '-01';
-  const rows = rowsOf(await getDocs(query(collection(db, 'freshOrders'), where('day', '>=', start), where('day', '<', end))));
-  const c = {}; rows.filter(o => o.status === 'done' && o.claimedBy).forEach(o => { const x = c[o.claimedBy] || (c[o.claimedBy] = { n: 0, nm: String(o.claimedName || '').slice(0, 40) }); x.n++; });
+  // بالأيام متل التقارير (بتشمل الفواتير القديمة كمان)
+  const start = monthKey(d) + '-01', end = monthKey(new Date(d.getFullYear(), d.getMonth() + 1, 1)) + '-01';
+  const rows = rowsOf(await getDocs(query(collection(db, 'orders'), where('day', '>=', start), where('day', '<', end))));
+  let roles = null; try { roles = {}; (await getDocs(collection(db, 'users'))).docs.forEach(u => { roles[u.id] = u.data().role; }); } catch (e) { roles = null; }
+  const c = {}; rows.filter(o => o.driverUid && (!roles || !roles[o.driverUid] || roles[o.driverUid] === 'driver')).forEach(o => { const x = c[o.driverUid] || (c[o.driverUid] = { n: 0, a: 0, nm: String(o.driverName || '').slice(0, 40) }); x.n++; x.a += Number(o.amount) || 0; });
   const data = { month: monthKey(d), bf: true, c, updatedAt: serverTimestamp() };
-  await setDoc(ref, data, { merge: true }); return data;
+  await setDoc(ref, data); return data;
 }
 async function honorLoad() {
   try {
@@ -3541,17 +3545,17 @@ function honorRibbon() {
   const head = document.querySelector('header.top'); if (!head) return;
   if (!el) { el = document.createElement('button'); el.id = 'honorBar'; el.className = 'honorbar'; head.insertAdjacentElement('afterend', el); el.onclick = honorSheet; }
   const me = w.uid === S.user.uid, mine = honorRank(S.honor.cur).find(x => x.uid === S.user.uid), t = S.honor.target;
-  el.innerHTML = `<span class="hb-i">🏆</span><span class="hb-t"><small>الموظف المثالي لشهر ${esc(honorMonthName(S.honor.prev.month))}</small><b>${me ? 'إنت! ' : ''}${esc(w.name)} · ${w.n} طلب</b></span>${mine || t ? `<span class="hb-me">${mine ? mine.n : 0}${t ? ' / ' + t : ''}<small>إنت هالشهر</small></span>` : ''}`;
+  el.innerHTML = `<span class="hb-i">🏆</span><span class="hb-t"><small>الموظف المثالي لشهر ${esc(honorMonthName(S.honor.prev.month))}</small><b>${me ? 'إنت! ' : ''}${esc(w.name)} · ${num(w.n)} طلب</b></span>${S.profile.role === 'driver' && (mine || t) ? `<span class="hb-me">${mine ? num(mine.n) : 0}${t ? ' / ' + num(t) : ''}<small>إنت هالشهر</small></span>` : ''}`;
 }
 // رسالة تهانينا للفايز، مرة وحدة بالشهر
 function honorCongrats() {
   const w = honorWinner(); if (!w || w.uid !== S.user.uid) return;
-  const k = 'almaya-honor-seen-' + S.honor.prev.month; try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) {}
+  const k = 'almaya-prep-seen-' + S.honor.prev.month; try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) {}
   const t = S.honor.target, pct = t ? Math.round(w.n / t * 100) : 0;
   const s = sheet(`<div class="congrats"><div class="cg-conf" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${(i % 7) * 0.18}s;--c:${['#a61314', '#d6a834', '#17663a', '#2563eb'][i % 4]}"></i>`).join('')}</div>
     <div class="cg-cup">🏆</div><h2>تهانينا يا ${esc(w.name.split(' ')[0])}!</h2>
     <p>إنت <b>الموظف المثالي</b> لشهر ${esc(honorMonthName(S.honor.prev.month))}</p>
-    <p class="cg-n">${w.n} طلب${t && pct >= 100 ? ' · حققت التارجت 🎯' : ''}</p>
+    <p class="cg-n">${num(w.n)} طلب · ${esc(money(w.a))}${t && pct >= 100 ? '<br>حققت التارجت 🎯' : ''}</p>
     <p class="mute">اسمك طالع فوق عند كل الفريق هالشهر كله. شكراً لتعبك 💛</p>
     <button class="btn" data-close>شكراً!</button></div>`);
   try { navigator.vibrate && navigator.vibrate([80, 60, 120]); } catch (e) {}
@@ -3560,12 +3564,12 @@ function honorCongrats() {
 function honorSheet() {
   const h = S.honor || {}, r = honorRank(h.cur), t = h.target, w = honorWinner(), mgr = isOwner() || S.profile.role === 'admin';
   const s = sheet(`<div class="sheet-h"><h3>🏆 الموظف المثالي</h3><button class="icon-btn" data-close aria-label="إغلاق">${ic('x')}</button></div>
-    ${w ? `<div class="honor" style="margin-bottom:12px">${ic('star')}<span><small>الموظف المثالي لشهر ${esc(honorMonthName(h.prev.month))}</small><b>${esc(w.name)}</b><small>${w.n} طلب</small></span></div>` : ''}
+    ${w ? `<div class="honor" style="margin-bottom:12px">${ic('star')}<span><small>الموظف المثالي لشهر ${esc(honorMonthName(h.prev.month))}</small><b>${esc(w.name)}</b><small>${num(w.n)} طلب · ${esc(money(w.a))}</small></span></div>` : ''}
     <p class="fsec" style="margin-top:4px">السباق لشهر ${esc(honorMonthName(monthKey()))}${t ? ` · التارجت ${t} طلب` : ''}</p>
     ${r.length ? r.map((x, i) => { const pct = t ? Math.min(100, Math.round(x.n / t * 100)) : Math.round(x.n / (r[0].n || 1) * 100);
-      return `<div class="hrow2 ${x.uid === S.user.uid ? 'me' : ''}"><span class="hr-k">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span><span class="hr-b"><b>${esc(x.name)}${x.uid === S.user.uid ? ' (إنت)' : ''}</b><span class="hr-bar"><i style="width:${pct}%"></i></span></span><span class="hr-n">${x.n}${t ? `<small>${Math.round(x.n / t * 100)}%</small>` : ''}</span></div>`; }).join('')
-      : '<div class="empty">لسا ما خلص ولا طلب هالشهر</div>'}
-    <p class="mute" style="font-size:13px;margin-top:10px">العدّ: كل طلب استلمه المجهّز وخلص. اللي بيجمع أكتر طلبات بآخر الشهر بيصير الموظف المثالي للشهر الجاي.</p>
+      return `<div class="hrow2 ${x.uid === S.user.uid ? 'me' : ''}"><span class="hr-k">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span><span class="hr-b"><b>${esc(x.name)}${x.uid === S.user.uid ? ' (إنت)' : ''}</b><span class="hr-bar"><i style="width:${pct}%"></i></span></span><span class="hr-n">${num(x.n)}<small>${t ? Math.round(x.n / t * 100) + '% · ' : ''}${esc(money(x.a))}</small></span></div>`; }).join('')
+      : '<div class="empty">لسا ما في فواتير هالشهر</div>'}
+    <p class="mute" style="font-size:13px;margin-top:10px">العدّ: كل فاتورة بيعملها المجهّز = طلب. اللي بيمشّي أكتر طلبات بالشهر بيصير الموظف المثالي للشهر الجاي (وإذا تعادلوا، الأعلى مبيعات).</p>
     ${mgr ? `<form id="hgF" class="row" style="gap:8px;margin-top:8px"><label class="f" style="flex:1;margin:0"><span>تارجت الشهر لكل مجهّز (عدد طلبات، 0 = بلا)</span><input class="in ltr" name="t" inputmode="numeric" value="${t || 0}"></label><button class="btn" style="align-self:flex-end">حفظ</button></form>` : ''}`);
   s.el.querySelector('#hgF')?.addEventListener('submit', async e => { e.preventDefault(); const v = Math.max(0, Math.round(parseAmount(e.target.t.value) || 0)); try { await setDoc(doc(db, 'stats', 'honor-cfg'), { target: v, by: S.profile.name, at: serverTimestamp() }, { merge: true }); S.honor.target = v; toast('انحفظ التارجت', 'good'); s.close(); honorRibbon(); } catch (x) { toast(errMsg(x), 'bad'); } });
 }
