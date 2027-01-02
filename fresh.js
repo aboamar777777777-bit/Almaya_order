@@ -947,9 +947,11 @@ function pickPhoto(cb, capture = true) {
   inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { cb(await shrink(f)); } catch (e) { toast('ما قدرنا نقرأ الصورة'); } };
   inp.click();
 }
+// ردّ الزبون عالبديل: من التطبيق، أو اللي سجّله المجهّز بعد ما حكاه عالتلفون
+const subAnsOf = o => { const a = { ...(o.subAns || {}) }, s = o.subs || {}; for (const k in s) if (s[k] && (s[k].ph === 'ok' || s[k].ph === 'no')) a[k] = s[k].ph; return a; };
 // المجموع بعد البدائل (متل حساب المجهز)
 function adjTotal(o) {
-  const items = o.items || [], subs = o.subs || {}, ans = o.subAns || {};
+  const items = o.items || [], subs = o.subs || {}, ans = subAnsOf(o);
   let t = Number(o.total) || 0;
   for (const k in subs) { const it = items[Number(k)]; if (!it) continue; t -= Number(it.total) || 0; if (!subs[k].none && ans[k] === 'ok') t += Math.round((Number(subs[k].qty) || 0) * (Number(subs[k].price) || 0) * 100) / 100; }
   return Math.max(0, Math.round(t * 100) / 100);
@@ -995,7 +997,7 @@ function openTrack(id) {
     const box = s.el.querySelector('#tk');
     const keepChat = box.querySelector('#chatIn')?.value || '';
     const photos = msgs.filter(m => m.kind === 'photo' && /^data:image\//.test(m.img || ''));
-    const subs = o.subs || {}, ans = o.subAns || {}, items = o.items || [];
+    const subs = o.subs || {}, ans = subAnsOf(o), items = o.items || [];
     const pend = Object.keys(subs).filter(k => !ans[k]);
     const acc = payAccs().find(x => o.payment === 'تحويل ' + x.n);
     const fresh = items.map((it, i) => [it, i]).filter(([it]) => (it.w || 'fresh') === 'fresh');
@@ -1713,7 +1715,7 @@ function bindTrack13(box, o, id) {
 /* ---- 50 الفاتورة كصورة ---- */
 async function receiptImage(o) {
   try { await document.fonts.ready; } catch (e) {}
-  const items = o.items || [], subs = o.subs || {}, ans = o.subAns || {}, W = 720, lh = 44;
+  const items = o.items || [], subs = o.subs || {}, ans = subAnsOf(o), W = 720, lh = 44;
   const rows = items.map((it, i) => subs[i] ? (subs[i].none || ans[i] !== 'ok' ? null : { n: subs[i].name, q: subs[i].qty, u: subs[i].unit, t: subs[i].qty * subs[i].price }) : { n: it.name + (it.opt ? ' · ' + it.opt : ''), q: it.qty, u: it.unit, t: it.total }).filter(Boolean);
   const fee = Number(o.deliveryFee) || 0, sub = rows.reduce((a, r) => a + r.t, 0), off = (o.coupon ? o.coupon.off : 0);
   const H = 420 + rows.length * lh + 200, c = document.createElement('canvas'); c.width = W; c.height = H;

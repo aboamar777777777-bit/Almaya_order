@@ -1442,7 +1442,7 @@ function freshDetail(o, v) {
       ${o.rating ? `<dt>التقييم</dt><dd>${stars(o.rating)}${o.ratingNote ? `<div class="mute" style="font-weight:500">${esc(o.ratingNote)}</div>` : ''}</dd>` : ''}</dl>
     ${o.note ? `<div class="note-box">${ic('note')}<span>${esc(o.note)}</span></div>` : ''}${subPrefOf(o) ? `<div class="note-box">${ic('info')}<span>${esc(subPrefOf(o))}</span></div>` : ''}
     <table class="t" style="margin-top:12px"><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>
-      ${items.map((it, ii) => `<tr><td>${esc(it.name)}${optX(it) ? ` <b class="opt">${esc(optX(it))}</b>` : ''}${subsOf(o)[ii] ? ` <span class="tag warn">${subsOf(o)[ii].none ? 'خالص' : 'بديل: ' + esc(subsOf(o)[ii].name)}</span>` : ''}${it.w === 'hall' ? ' <span class="tag wtag hall">الصالة</span>' : ''}${it.offer ? ' <span class="tag red">عرض</span>' : ''}</td><td>${esc(qtyText(it.qty, it.unit))}</td><td>${esc(num(it.price))}</td><td class="n">${esc(num(it.total))}</td></tr>`).join('')}
+      ${items.map((it, ii) => `<tr><td>${esc(it.name)}${optX(it) ? ` <b class="opt">${esc(optX(it))}</b>` : ''}${subsOf(o)[ii] ? ` <span class="tag ${subAnsOf(o)[ii] === 'ok' ? 'ok' : 'warn'}">${subsOf(o)[ii].none || subAnsOf(o)[ii] === 'no' ? 'خالص · انشال' : 'بديل: ' + esc(subsOf(o)[ii].name) + (subAnsOf(o)[ii] === 'ok' ? ' ✓' : ' · بانتظار الزبون')}</span>` : ''}${it.w === 'hall' ? ' <span class="tag wtag hall">الصالة</span>' : ''}${it.offer ? ' <span class="tag red">عرض</span>' : ''}</td><td>${esc(qtyText(it.qty, it.unit))}</td><td>${esc(num(it.price))}</td><td class="n">${esc(num(it.total))}</td></tr>`).join('')}
       <tr><td colspan="3">مجموع الأصناف${Object.keys(subsOf(o)).length ? ' (بعد البدائل)' : ''}</td><td class="n">${esc(num(adjustedTotal(o)))}</td></tr>
       ${fee ? `<tr><td colspan="3">التوصيل</td><td class="n">${esc(num(fee))}</td></tr>` : ''}
       <tr><td colspan="3"><b>الإجمالي</b></td><td class="n">${esc(money(adjustedTotal(o) + fee))}</td></tr></tbody></table>
@@ -1789,16 +1789,26 @@ function productForm(it, v, preset = {}) {
 
 /* ---------------- products import from Excel (آلاف الأصناف دفعة وحدة) ---------------- */
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// أسماء الأقسام متل ما بتنكتب بالإكسل (الملحمة، الدلي، الخضرة...)
+const SEC_ALIAS = { 'ملحمه': 'meat', 'قصابه': 'meat', 'لحوم': 'meat', 'لحم': 'meat', 'دواجن': 'meat', 'لحوم ودواجن': 'meat', 'اسماك': 'meat', 'دلي': 'deli', 'ديلي': 'deli', 'اجبان': 'deli', 'البان واجبان': 'deli', 'اجبان والبان': 'deli', 'خضار': 'veg', 'خضره': 'veg', 'خضروات': 'veg', 'فواكه': 'veg', 'خضار وفواكه': 'veg', 'كرزات': 'nuts', 'مكسرات': 'nuts', 'حلويات': 'sweets', 'منظفات': 'clean', 'غذائيه': 'food', 'مواد غذائيه': 'food' };
 function guessSec(s, name) {
   const direct = secKeyFromName(S.catalog, s); if (direct) return direct;
-  const n = norm(s) + ' ' + norm(name);
+  const t = norm(s).replace(/^ال/, '').replace(/ ال/g, ' ');
+  if (t && SEC_ALIAS[t] && secByKey(S.catalog, SEC_ALIAS[t])) return SEC_ALIAS[t];
+  // القسم المكتوب بالملف أهم من اسم المادة (مرتديلا لحم بقسم الدلي بتضل بالدلي)
+  return (t && guessSecText(norm(s))) || guessSecText(norm(name));
+}
+function guessSecText(n) {
+  if (!n) return '';
+  // مواد معلبة أو مصنّعة اسمها فيه خضرة أو فواكه (معجون طماطم، عصير برتقال) بتروح للغذائية
+  if (/معجون|صلصه|معلب|مخلل|كاتشب|مربى|عصير|شراب|نكهه|بودره|مجفف/.test(n)) return 'food';
   if (/لحم|دجاج|ذبيح|غنم|بقر|عجل|سمك|كبد|قيم|كباب|ستيك|meat|chicken/.test(n)) return 'meat';
   if (/كرز|مكسر|فستق|لوز|كاجو|بندق|بزر|جوز|nut/.test(n)) return 'nuts';
   if (/ديلي|دلي|جبن|جبنه|لبنه|قيمر|زيتون|مرتديلا|بسطرم|deli|cheese/.test(n)) return 'deli';
-  if (/خضار|خضر|فواكه|فاكه|طماط|خيار|بطاط|بصل|veg|fruit/.test(n)) return 'veg';
+  if (/خضار|خضر|فواكه|فاكه|طماط|خيار|بطاط|بصل|موز|تفاح|برتقال|رمان|عنب|ليمون|بطيخ|ركي|خس|جزر|باذنجان|فلفل|كوسا|بقدونس|نعناع|كرفس|ثوم|فطر|مشمش|خوخ|كيوي|اناناس|فراوله|veg|fruit/.test(n)) return 'veg';
   if (/حلو|شوكولا|شوكلت|بسكويت|كيك|سكاكر|حلقوم|ويفر|علك|جالكسي|candy|choco|biscuit|sweet/.test(n)) return 'sweets';
   if (/منظف|صابون|شامبو|مسحوق|كلور|معقم|مناديل|ورق|فيري|تايد|clean|soap|detergent|tissue/.test(n)) return 'clean';
-  if (/غذا|رز|سكر|زيت|معلب|طحين|شاي|حليب|معكرون|عدس|بقول|تونه|صلصه|ملح|بهار|قهوه|food|rice|oil|sugar/.test(n)) return 'food';
+  if (/غذا|رز|سكر|زيت|معلب|طحين|شاي|حليب|معكرون|عدس|بقول|تونه|صلصه|ملح|بهار|قهوه|مشروب|عصير|مياه|ماء|بيبسي|كولا|سفن اب|ميرندا|خبز|صمون|معجنات|البان|لبن|زبده|بيض|مربى|عسل|food|rice|oil|sugar|drink|juice|water|bread/.test(n)) return 'food';
   return '';
 }
 function guessUnit(s) {
@@ -1814,51 +1824,118 @@ function guessUnit(s) {
   if (/لتر|liter|litre/.test(n)) return 'لتر';
   return UNITS.find(u => norm(u) === n) || '';
 }
-function mapProductRows(rows) {
-  rows = rows.filter(r => r && r.some(x => String(x ?? '').trim()));
-  if (!rows.length) return [];
-  const h = rows[0].map(x => norm(String(x ?? '')));
-  const find = re => h.findIndex(x => re.test(x));
-  let iN = find(/اسم|صنف|ماده|name|item|product/), iB = find(/باركود|barcode|كود|code/), iC = find(/قسم|فئه|تصنيف|نوع|category|cat|section/), iU = find(/وحده|unit/), iP = find(/^(?!.*عرض).*(سعر|price)/), iO = find(/عرض|offer/);
-  let start = 1;
-  if (iN < 0 && iP < 0) { iN = 0; iB = 1; iC = 2; iU = 3; iP = 4; iO = 5; start = 0; }
-  return rows.slice(start).map(r => {
-    const price = parseAmount(String(r[iP] ?? ''));
-    const offerPrice = iO >= 0 ? parseAmount(String(r[iO] ?? '')) : 0;
-    const name = String(r[iN] ?? '').trim().slice(0, 120);
-    const bc = iB >= 0 ? latin(String(r[iB] ?? '')).replace(/\s|\.0+$/g, '') : '';
-    return { name, barcode: /^[0-9A-Za-z-]{3,40}$/.test(bc) ? bc : '', sec: guessSec(iC >= 0 ? r[iC] : '', name), unit: guessUnit(iU >= 0 ? r[iU] : '') || 'قطعة', price: price > 0 ? price : 0, offerPrice: offerPrice > 0 ? offerPrice : 0 };
-  }).filter(p => p.name);
+// تحديث 24: العواميد بتنعرف لحالها (سعر البيع مش الشراء) وفيك تغيّرها قبل الاستيراد
+const IMP_COLS = [['n', 'اسم المادة'], ['b', 'كود المادة أو الباركود'], ['p', 'سعر البيع'], ['o', 'سعر العرض'], ['c', 'القسم'], ['u', 'الوحدة']];
+const IMP_NOT_PRICE = /عرض|شراء|كلفه|تكلفه|جمله|قديم|ربح|خصم|cost|purchase|buy|wholesale|offer|old|profit/;
+const IMP_RULES = {
+  n: [h => /^(ال)?اسم/.test(h) && !/مورد|شركه|زبون|عميل|قسم|فئه/.test(h), h => /اسم|صنف|ماده|منتج|بيان|وصف|name|item|product|desc/.test(h) && !/كود|رقم|باركود|code|no\b|قسم|فئه|سعر|price|عدد|كميه|وحده/.test(h)],
+  b: [h => /باركود|barcode|ean|upc|gtin/.test(h), h => /^(ال)?(كود|code|رمز)$/.test(h), h => /كود|code|رمز/.test(h) && !/مورد|قسم|فئه|مجموعه/.test(h), h => /^(ال)?رقم (ال)?(ماده|صنف|منتج)/.test(h)],
+  p: [h => /(سعر|price)?.*(بيع|مستهلك|مفرد|تجزئه|retail|sale|sell|consumer)/.test(h) && !/عرض|شراء|جمله|offer|cost|purchase|wholesale/.test(h), h => /سعر|price/.test(h) && !IMP_NOT_PRICE.test(h)],
+  o: [h => /(سعر|price).*(عرض|offer)|^(ال)?عرض$|offer/.test(h), h => /تخفيض|بعد الخصم|sale price/.test(h)],
+  c: [h => /قسم|فئه|تصنيف|مجموعه|category|section|group|dept/.test(h), h => /^(ال)?نوع$|^cat$/.test(h)],
+  u: [h => /وحده|unit|uom/.test(h)]
+};
+function importHeader(rows) {
+  // أول 10 صفوف: منلاقي الصف اللي فيه أسماء العواميد (أحياناً فوقه عنوان التقرير)
+  let best = -1, bestScore = 0;
+  for (let i = 0; i < Math.min(10, rows.length); i++) {
+    const h = rows[i].map(x => norm(String(x ?? '')));
+    const sc = Object.values(IMP_RULES).filter(rs => h.some(x => x && rs.some(r => r(x)))).length;
+    if (sc > bestScore) { bestScore = sc; best = i; }
+  }
+  return bestScore >= 2 ? best : -1;
+}
+function guessImportCols(h) {
+  const used = new Set(), out = {};
+  for (const k of ['b', 'p', 'o', 'n', 'c', 'u']) {
+    out[k] = -1;
+    for (const r of IMP_RULES[k]) { const i = h.findIndex((x, j) => x && !used.has(j) && r(x)); if (i >= 0) { out[k] = i; used.add(i); break; } }
+  }
+  return out;
+}
+function readImportSheet(raw) {
+  const rows = raw.filter(r => r && r.some(x => String(x ?? '').trim()));
+  if (!rows.length) return null;
+  const hi = importHeader(rows), width = Math.max(...rows.slice(0, 50).map(r => r.length));
+  if (hi < 0) {
+    // ملف بلا أسماء عواميد: نفس ترتيب النموذج
+    const heads = Array.from({ length: width }, (_, i) => `العمود ${i + 1}`);
+    return { heads, data: rows, cols: { n: 0, b: width > 1 ? 1 : -1, c: width > 2 ? 2 : -1, u: width > 3 ? 3 : -1, p: width > 4 ? 4 : -1, o: width > 5 ? 5 : -1 } };
+  }
+  const heads = Array.from({ length: width }, (_, i) => String(rows[hi][i] ?? '').trim() || `العمود ${i + 1}`);
+  return { heads, data: rows.slice(hi + 1), cols: guessImportCols(heads.map(norm)) };
+}
+function mapProductRows(data, cols, defSec = '', allSec = '') {
+  const cell = (r, k) => cols[k] >= 0 ? r[cols[k]] : '';
+  return data.map(r => {
+    const name = String(cell(r, 'n') ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const price = parseAmount(String(cell(r, 'p') ?? '')), offerPrice = parseAmount(String(cell(r, 'o') ?? ''));
+    const raw = latin(String(cell(r, 'b') ?? '')).trim(), bc = raw.replace(/\s|\.0+$/g, '');
+    let sec = allSec || guessSec(cell(r, 'c') ?? '', name), guessed = false;
+    if (!sec && defSec) { sec = defSec; guessed = true; }
+    return { name, barcode: /^[0-9A-Za-z-]{3,40}$/.test(bc) ? bc : '', sci: /^\d(\.\d+)?e\+\d+$/i.test(bc), sec, guessed, unit: guessUnit(cell(r, 'u') ?? '') || 'قطعة', price: price > 0 ? price : 0, offerPrice: offerPrice > 0 ? offerPrice : 0 };
+  }).filter(p => p.name && !/^(المجموع|الاجمالي|total)/.test(norm(p.name)));
 }
 async function productImport(v) {
   const secList = SECS().map(x => x.n).join('، ');
   const s = sheet(`${sheetHead('استيراد الأصناف من Excel')}
-    <p class="mute" style="margin:-4px 0 10px">ارفع ملف Excel أو CSV فيه الأعمدة: <b>الاسم، الباركود، القسم، الوحدة، السعر</b>، ويمكن إضافة عمود «سعر العرض». القسم واحد من: ${esc(secList)}. إذا ما كتبت القسم، البرنامج بيحاول يعرفه من اسم الصنف.</p>
+    <p class="mute" style="margin:-4px 0 10px">ارفع ملف Excel أو CSV من برنامجك. البرنامج بيعرف العواميد لحاله: <b>كود المادة (أو الباركود)، اسم المادة، سعر البيع أو المستهلك</b>، وإذا موجودين: سعر العرض، القسم، الوحدة. قبل ما يستورد بيوريك شو اختار، وفيك تغيّر. الأقسام: ${esc(secList)}.</p>
     <button class="btn sm line" id="piTpl" style="margin-bottom:10px">${ic('download')} تنزيل نموذج فارغ</button>
     <input type="file" id="piFile" class="hide" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
     <button class="btn ghost full" id="piPick">${ic('upload')} اختيار الملف</button>
-    <label class="check"><input type="checkbox" id="piUpd" checked>تحديث السعر والقسم للأصناف الموجودة (بنفس الباركود أو الاسم)</label>
+    <label class="check"><input type="checkbox" id="piUpd" checked>تحديث السعر للأصناف الموجودة (بنفس الكود أو الاسم)</label>
     <div id="piPrev"></div>`);
   const q = id => s.el.querySelector('#' + id);
-  q('piTpl').onclick = () => downloadText(['الاسم,الباركود,القسم,الوحدة,السعر,سعر العرض', 'لحم غنم,,لحوم,كيلو,22000,', 'فستق حلبي,,كرزات,كيلو,18000,16000', 'جبن عكاوي,,دلي,كيلو,9000,', 'رز بسمتي 5 كغم,6281000000001,غذائية,كيس,14000,', 'شوكولاتة جالكسي,5000159407236,حلويات,قطعة,1000,750', 'سائل جلي فيري 1 لتر,8001090000000,منظفات,علبة,3500,'].join('\r\n'), 'AL-MAYA-products.csv');
+  q('piTpl').onclick = () => downloadText(['الاسم,الباركود,القسم,الوحدة,سعر البيع,سعر العرض', 'لحم غنم,1001,لحوم,كيلو,22000,', 'فستق حلبي,1002,كرزات,كيلو,18000,16000', 'جبن عكاوي,1003,دلي,كيلو,9000,', 'رز بسمتي 5 كغم,6281000000001,غذائية,كيس,14000,', 'شوكولاتة جالكسي,5000159407236,حلويات,قطعة,1000,750', 'سائل جلي فيري 1 لتر,8001090000000,منظفات,علبة,3500,'].join('\r\n'), 'AL-MAYA-products.csv');
   q('piPick').onclick = () => q('piFile').click();
   q('piFile').onchange = async () => {
     const file = q('piFile').files[0]; if (!file) return;
     const prev = q('piPrev'); prev.innerHTML = '<div class="spin"></div>';
-    let list;
-    try { list = mapProductRows(await readSheet(file)); await S.cat.ensureAll(); }
+    let sh;
+    try { sh = readImportSheet(await readSheet(file)); await S.cat.ensureAll(); }
     catch (x) { prev.innerHTML = '<p class="err">تعذّرت قراءة الملف. تأكد أنه ملف Excel (.xlsx) أو CSV.</p>'; return; }
-    const seen = new Set(); list = list.filter(p => { const k = p.barcode || norm(p.name); if (seen.has(k)) return false; seen.add(k); return true; });
-    const ok = list.filter(p => p.sec && p.price > 0), bad = list.length - ok.length;
+    q('piFile').value = '';
+    if (!sh || !sh.data.length) { prev.innerHTML = '<p class="err">الملف فاضي</p>'; return; }
+    const cols = { ...sh.cols }, secs = SECS();
+    let defSec = '', allSec = '';
     const all = S.cat.list(), byName = new Map(all.map(it => [norm(it.name), it])), byBc = new Map(all.filter(it => it.barcode).map(it => [it.barcode, it]));
     const match = p => (p.barcode && byBc.get(p.barcode)) || byName.get(norm(p.name));
-    const nNew = ok.filter(p => !match(p)).length;
-    prev.innerHTML = `<div class="tiles t3" style="margin-top:12px"><div class="tile"><small>صالح</small><b>${ok.length}</b></div><div class="tile"><small>جديد</small><b>${nNew}</b></div><div class="tile"><small>ناقص</small><b style="color:${bad ? 'var(--red)' : 'inherit'}">${bad}</b></div></div>
-      ${bad ? `<p class="mute" style="font-size:13px">الصفوف الناقصة (بدون قسم معروف أو سعر) لن تُستورد: ${esc(list.filter(p => !(p.sec && p.price > 0)).slice(0, 5).map(p => p.name).join('، '))}${bad > 5 ? '...' : ''}</p>` : ''}
-      <table class="t"><thead><tr><th>الصنف</th><th>القسم</th><th>الوحدة</th><th>السعر</th></tr></thead><tbody>${ok.slice(0, 8).map(p => `<tr><td>${esc(p.name)}</td><td>${esc(secName(p.sec))}</td><td>${esc(p.unit)}</td><td class="n">${esc(num(p.price))}</td></tr>`).join('')}</tbody></table>
-      ${ok.length > 8 ? `<p class="mute" style="font-size:13px">و ${ok.length - 8} أصناف أخرى</p>` : ''}
-      ${ok.length ? `<button class="btn full" id="piGo">${ic('check')} استيراد ${ok.length} صنف</button><div class="vprog hide" id="piBar"><i></i></div>` : '<p class="err">لا توجد صفوف صالحة في الملف</p>'}`;
-    q('piGo')?.addEventListener('click', async () => {
+    const sample = i => { for (const r of sh.data.slice(0, 20)) { const t = String(r[i] ?? '').trim(); if (t) return t.length > 18 ? t.slice(0, 18) + '…' : t; } return ''; };
+    const colSel = (k, l) => `<label class="f impc"><span>${l}</span><select class="in" data-col="${k}"><option value="-1">— ما في —</option>${sh.heads.map((h, i) => `<option value="${i}" ${cols[k] === i ? 'selected' : ''}>${esc(h)}${sample(i) ? ` (${esc(sample(i))})` : ''}</option>`).join('')}</select></label>`;
+    let ok = [];
+    const draw = () => {
+      let list = mapProductRows(sh.data, cols, defSec, allSec);
+      const seen = new Set(); list = list.filter(p => { const k = p.barcode || norm(p.name); if (seen.has(k)) return false; seen.add(k); return true; });
+      ok = list.filter(p => p.sec && p.price > 0);
+      const noPrice = list.filter(p => !(p.price > 0)), noSec = list.filter(p => p.price > 0 && !p.sec), guessed = ok.filter(p => p.guessed).length, sci = list.filter(p => p.sci).length;
+      const nNew = ok.filter(p => !match(p)).length, noBc = ok.filter(p => !p.barcode).length;
+      const pHead = cols.p >= 0 ? norm(sh.heads[cols.p]) : '';
+      q('piRes').innerHTML = `<div class="tiles t3" style="margin-top:12px"><div class="tile"><small>رح يستورد</small><b>${ok.length}</b></div><div class="tile"><small>جديد</small><b>${nNew}</b></div><div class="tile"><small>موجود</small><b>${ok.length - nNew}</b></div></div>
+        ${cols.p < 0 ? '<p class="err">اختار عمود «سعر البيع» من فوق</p>' : IMP_NOT_PRICE.test(pHead) ? `<p class="err">انتبه: عمود السعر المختار «${esc(sh.heads[cols.p])}» شكله مش سعر البيع. تأكد قبل ما تكمّل.</p>` : ''}
+        ${cols.n < 0 ? '<p class="err">اختار عمود «اسم المادة» من فوق</p>' : ''}
+        ${noPrice.length ? `<p class="mute" style="font-size:13px">${noPrice.length} مادة بلا سعر ما رح تنستورد: ${esc(noPrice.slice(0, 4).map(p => p.name).join('، '))}${noPrice.length > 4 ? '...' : ''}</p>` : ''}
+        ${noSec.length ? `<p class="err" style="font-size:13px">${noSec.length} مادة ما عرفت قسمها وما رح تنستورد: ${esc(noSec.slice(0, 4).map(p => p.name).join('، '))}${noSec.length > 4 ? '...' : ''}. اختار إلها قسم من فوق.</p>` : ''}
+        ${guessed ? `<p class="mute" style="font-size:13px">${guessed} مادة ما عرفت قسمها، رح تنحط بـ«${esc(secName(defSec))}». فيك تنقلها بعدين من المخزون.</p>` : ''}
+        ${noBc ? `<p class="mute" style="font-size:13px">${noBc} مادة بلا كود. صورة هيك مادة لازم يكون اسمها نفس اسم المادة بالزبط.</p>` : ''}
+        ${sci ? `<p class="err">${sci} كود مكتوب بالإكسل بشكل مختصر (مثل 6.28E+12) وضاع. بالإكسل: حدّد عمود الكود ← تنسيق الخلايا ← رقم بلا فواصل، واحفظ مرة تانية.</p>` : ''}
+        ${ok.length ? `<table class="t"><thead><tr><th>المادة</th><th>القسم</th><th>الكود</th><th>السعر</th></tr></thead><tbody>${ok.slice(0, 8).map(p => `<tr><td>${esc(p.name)}</td><td>${esc(secName(p.sec))}${p.guessed ? ' ؟' : ''}</td><td class="ltr" style="font-size:12px">${esc(p.barcode || '—')}</td><td class="n">${esc(num(p.price))}${p.offerPrice > 0 && p.offerPrice < p.price ? `<br><small style="color:var(--red)">${esc(num(p.offerPrice))}</small>` : ''}</td></tr>`).join('')}</tbody></table>
+        ${ok.length > 8 ? `<p class="mute" style="font-size:13px">و ${ok.length - 8} مادة تانية</p>` : ''}
+        <button class="btn full" id="piGo">${ic('check')} استيراد ${ok.length} مادة</button><div class="vprog hide" id="piBar"><i></i></div>` : '<p class="err">ما في ولا مادة صالحة. تأكد من عواميد الاسم والسعر.</p>'}`;
+      q('piGo')?.addEventListener('click', go);
+    };
+    prev.innerHTML = `<div class="impbox"><b>العواميد اللي اختارها البرنامج</b><span class="mute">${sh.data.length} سطر · <span class="ltr">${esc(file.name)}</span></span>
+      <div class="grid2">${IMP_COLS.map(([k, l]) => colSel(k, l)).join('')}</div>
+      <label class="f"><span>قسم المواد</span><select class="in" id="piAll"><option value="">كل مادة حسب اسمها (تلقائي)</option>${secs.map(x => `<option value="${esc(x.k)}">كل الملف بقسم «${esc(x.n)}»</option>`).join('')}</select></label>
+      <label class="f" id="piDefW"><span>المواد اللي ما بيعرف قسمها</span><select class="in" id="piDef"><option value="">ما تستوردها</option>${secs.map(x => `<option value="${esc(x.k)}">حطها بـ«${esc(x.n)}»</option>`).join('')}</select></label></div><div id="piRes"></div>`;
+    prev.querySelectorAll('[data-col]').forEach(sel => sel.onchange = () => {
+      const k = sel.dataset.col, i = Number(sel.value);
+      // نفس العمود ما بينفع يكون لشغلتين
+      if (i >= 0) for (const kk in cols) if (kk !== k && cols[kk] === i) { cols[kk] = -1; const o = prev.querySelector(`[data-col="${kk}"]`); if (o) o.value = '-1'; }
+      cols[k] = i; draw();
+    });
+    q('piDef').onchange = e => { defSec = e.target.value; draw(); };
+    q('piAll').onchange = e => { allSec = e.target.value; q('piDefW').classList.toggle('hide', !!allSec); draw(); };
+    async function go() {
       const upd = q('piUpd').checked;
       q('piGo').disabled = true; q('piBar').classList.remove('hide');
       try {
@@ -1866,16 +1943,22 @@ async function productImport(v) {
         ok.forEach(p => {
           const cur = match(p), offer = p.offerPrice > 0 && p.offerPrice < p.price;
           if (!cur) { rows.push({ id: newItemId(), name: p.name, barcode: p.barcode, sec: p.sec, unit: p.unit, price: p.price, step: p.unit === 'كيلو' ? 0.5 : 1, inStock: true, offer, offerPrice: offer ? p.offerPrice : 0, desc: '', featured: false }); added++; }
-          else if (upd) { rows.push({ ...cur, sec: p.sec, unit: p.unit, price: p.price, barcode: p.barcode || cur.barcode, ...(offer ? { offer: true, offerPrice: p.offerPrice } : {}) }); changed++; }
+          else if (upd) {
+            // المادة الموجودة: منغيّر السعر، والقسم بس إذا الملف فيه عمود قسم واضح
+            const sec = allSec || (cols.c >= 0 && !p.guessed && p.sec ? p.sec : cur.sec), unit = cols.u >= 0 ? p.unit : cur.unit;
+            rows.push({ ...cur, sec, unit, price: p.price, barcode: p.barcode || cur.barcode, ...(offer ? { offer: true, offerPrice: p.offerPrice } : cols.o >= 0 && cur.offer ? { offer: false, offerPrice: 0 } : {}) }); changed++;
+          }
         });
         // دفعات من 1500 صنف كرمال ما يعلق التلفون
         for (let i = 0; i < rows.length; i += 1500) {
           await S.cat.apply(rows.slice(i, i + 1500), [], secWorld);
           q('piBar').firstElementChild.style.width = Math.round(Math.min(1, (i + 1500) / rows.length) * 100) + '%';
         }
-        s.close(); toast(`تمت إضافة ${added} صنف${changed ? ` وتحديث ${changed}` : ''}`, 'good'); VIEWS.stock(v, true);
+        audit('استيراد Excel', file.name, `${added} جديد · ${changed} تحديث`);
+        s.close(); toast(`تمت إضافة ${added} مادة${changed ? ` وتحديث ${changed}` : ''}`, 'good'); VIEWS.stock(v, true);
       } catch (x) { toast(errMsg(x), 'bad'); q('piGo').disabled = false; }
-    });
+    }
+    draw();
   };
 }
 
@@ -2230,52 +2313,112 @@ function pickItem(title, onPick, multi = null) {
   S.cat.ensureAll().then(draw); draw(); setTimeout(() => Q.focus(), 50);
 }
 
-/* ---------------- رفع صور كتير مرة وحدة ---------------- */
 async function saveItemImage(it, dataUrl) {
   const ver = Date.now();
   await setDoc(doc(db, 'productImages', it.id), { img: dataUrl, v: ver });
   IMG_CACHE[it.id + ':' + ver] = dataUrl;
   return ver;
 }
+/* ---------------- رفع صور كتير مرة وحدة (تحديث 24: أسرع، خلفية بيضا، وبيعرف الباركود من اسم الصورة مهما كان) ---------------- */
+const BULK_W_KEY = 'almaya-bulk-white', QP_W_KEY = 'almaya-qp-white';
+const lsOn = (k, def = false) => { try { const v = localStorage.getItem(k); return v == null ? def : v === '1'; } catch (e) { return def; } };
+const lsSet = (k, on) => { try { localStorage.setItem(k, on ? '1' : '0'); } catch (e) {} };
+// الصورة على خلفية بيضا بنفس جودة صور الأصناف (480 بكسل، أقل من 90 ألف حرف)
+async function whiteJpeg(cv) {
+  const w = await cutOutWhite(cv); if (!w) return null;
+  let out = '', px = 480, q = 0.85;
+  for (let t = 0; t < 8; t++) { const c = document.createElement('canvas'); c.width = c.height = px; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(w, 0, 0, px, px); out = c.toDataURL('image/jpeg', q); if (out.length < 90000) break; if (q > 0.55) q -= 0.08; else px = Math.round(px * 0.9); }
+  return out;
+}
+// اسم الصورة ← الصنف: الباركود كامل، أو بعد شيل (1) و _2 و copy، أو الأرقام اللي فيه، أو اسم الصنف
+function imgNameMatcher(all) {
+  const byBc = new Map(), byName = new Map();
+  for (const it of all) {
+    if (it.barcode) { const b = latin(String(it.barcode)).replace(/\s/g, '').toLowerCase(); byBc.set(b, it); const z = b.replace(/^0+/, ''); if (z && z !== b && !byBc.has(z)) byBc.set(z, it); }
+    byName.set(norm(it.name), it);
+  }
+  const bc = t => { t = String(t || '').toLowerCase(); if (t.length < 3) return null; return byBc.get(t) || byBc.get(t.replace(/^0+/, '')) || null; };
+  return fileName => {
+    const base = latin(fileName.replace(/\.[^.]+$/, '')).trim();
+    const flat = base.replace(/\s+/g, '');
+    const bare = base.replace(/\s*\(\d+\)\s*$/, '').replace(/\s*(copy|نسخه|نسخة)\s*\d*$/i, '').trim();
+    const cut = bare.replace(/[_\s-]+\d{1,2}$/, '');
+    let it = bc(flat) || bc(bare.replace(/\s+/g, '')) || bc(cut.replace(/\s+/g, ''));
+    if (!it) { const runs = (base.match(/\d{3,}/g) || []).sort((a, b) => b.length - a.length); for (const r of runs) if ((it = bc(r))) break; }
+    if (!it) { const nm = t => byName.get(norm(t.replace(/[_-]+/g, ' '))); it = nm(base) || nm(bare) || nm(cut) || null; }
+    return it;
+  };
+}
 async function bulkImages(v) {
+  const white0 = lsOn(BULK_W_KEY);
   const s = sheet(`${sheetHead('رفع صور كتير مرة وحدة')}
-    <p class="mute" style="margin:-4px 0 10px">اختار صور كتير سوا. إذا اسم الصورة هو <b>باركود الصنف</b> (مثلاً 6281234567890.jpg) أو <b>اسم الصنف</b>، البرنامج بيربطها لحاله. الصور اللي ما بيعرفها، بتختار صنفها بكبسة. الجودة نفس الصور العادية.</p>
+    <p class="mute" style="margin:-4px 0 10px">اختار كل الصور سوا، حتى لو مية أو ألف. سمّي كل صورة <b>كود المادة</b> متل ما هو بالإكسل، أو الباركود (مثلاً 1020001.jpg أو 6281234567890.jpg)، أو <b>اسم المادة</b> متل ما هو بالمخزون. البرنامج بيربطها لحاله، واللي ما بيعرفها بتختار صنفها بكبسة. الجودة نفس الصور العادية.</p>
+    <label class="check"><input type="checkbox" id="biW" ${white0 ? 'checked' : ''}>✨ خلّي الخلفية بيضا (أبطأ شوي، ثانية أو تنتين للصورة)</label>
+    <label class="check"><input type="checkbox" id="biKeep" checked>ما تبدّل صور الأصناف اللي عندها صورة</label>
     <input type="file" id="biF" class="hide" accept="image/*" multiple>
-    <button class="btn ghost full" id="biPick">${ic('image')} اختيار الصور</button><div id="biOut"></div>`);
-  const out = s.el.querySelector('#biOut');
-  s.el.querySelector('#biPick').onclick = () => s.el.querySelector('#biF').click();
-  s.el.querySelector('#biF').onchange = async e => {
-    const files = [...e.target.files]; if (!files.length) return;
+    <button class="btn ghost full" id="biPick">${ic('image')} اختيار الصور</button><div id="biOut"></div>`, () => { closed = true; });
+  let closed = false, running = false;
+  const out = s.el.querySelector('#biOut'), q = id => s.el.querySelector('#' + id);
+  q('biW').onchange = e => lsSet(BULK_W_KEY, e.target.checked);
+  q('biPick').onclick = () => { if (!running) q('biF').click(); };
+  q('biF').onchange = async e => {
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
     out.innerHTML = '<div class="spin"></div>';
     await S.cat.ensureAll();
-    const all = S.cat.list(), byName = new Map(all.map(it => [norm(it.name), it]));
-    const rows = files.map(f => {
-      const base = f.name.replace(/\.[^.]+$/, ''), digits = latin(base).replace(/\D/g, '');
-      const it = (digits.length >= 6 && S.cat.byBarcode(digits)) || byName.get(norm(base.replace(/[_-]+/g, ' '))) || null;
-      return { f, it, url: URL.createObjectURL(f) };
-    });
+    const find = imgNameMatcher(S.cat.list());
+    const rows = files.map(f => ({ f, it: find(f.name), url: '' }));
+    // أكتر من صورة لنفس الصنف: منآخد الأخيرة
+    const last = new Map(); rows.forEach((r, i) => { if (r.it) { const p = last.get(r.it.id); if (p != null) rows[p].dup = true; last.set(r.it.id, i); } });
+    const urlOf = r => r.url || (r.url = URL.createObjectURL(r.f));
+    const keep = () => q('biKeep').checked;
+    const todoRows = () => rows.filter(r => r.it && !r.done && !r.dup && !(keep() && S.cat.get(r.it.id)?.imgV));
     const draw = () => {
-      const m = rows.filter(r => r.it && !r.done).length, u = rows.filter(r => !r.it).length, d = rows.filter(r => r.done).length;
-      out.innerHTML = `<div class="tiles t3" style="margin-top:12px"><div class="tile"><small>معروفة</small><b>${m}</b></div><div class="tile"><small>بدها صنف</small><b style="color:${u ? 'var(--red)' : 'inherit'}">${u}</b></div><div class="tile"><small>انرفعت</small><b style="color:var(--ok)">${d}</b></div></div>
-        ${m ? `<button class="btn full" id="biGo">${ic('upload')} رفع ${m} صورة</button><div class="vprog hide" id="biBar"><i></i></div>` : ''}
-        <div class="bigrid">${rows.map((r, i) => `<div class="bicell ${r.done ? 'done' : ''}"><img src="${r.url}" alt=""><span>${r.it ? esc(r.it.name) : '<b style="color:var(--red)">بدها صنف</b>'}</span>${r.done ? `<i>${ic('check')}</i>` : `<button class="btn sm line" data-as="${i}">${r.it ? 'تغيير' : 'اختر الصنف'}</button>`}</div>`).join('')}</div>`;
-      out.querySelector('#biGo')?.addEventListener('click', upload);
+      const todo = todoRows(), u = rows.filter(r => !r.it), d = rows.filter(r => r.done).length, has = rows.filter(r => r.it && !r.done && !r.dup && keep() && S.cat.get(r.it.id)?.imgV).length, dup = rows.filter(r => r.dup).length, bad = rows.filter(r => r.err).length;
+      // كرمال ما يتقّل التلفون: منعرض اللي بدها صنف أول، وبعدين 30 صورة بس
+      const rest = rows.filter(r => r.it && !r.done && !r.dup), show = [...u.slice(0, 60), ...rest.slice(0, 30)], hidden = u.length + rest.length - show.length;
+      out.innerHTML = `<div class="tiles t3" style="margin-top:12px"><div class="tile"><small>جاهزة للرفع</small><b>${todo.length}</b></div><div class="tile"><small>بدها صنف</small><b style="color:${u.length ? 'var(--red)' : 'inherit'}">${u.length}</b></div><div class="tile"><small>انرفعت</small><b style="color:var(--ok)">${d}</b></div></div>
+        ${has ? `<p class="mute" style="font-size:13px;margin:6px 0 0">${has} صورة لأصناف عندها صورة أصلاً، ما رح تنرفع (شيل الإشارة فوق إذا بدك تبدّلها).</p>` : ''}
+        ${dup ? `<p class="mute" style="font-size:13px;margin:6px 0 0">${dup} صورة مكرّرة لنفس الصنف، أخدت آخر وحدة.</p>` : ''}
+        ${bad ? `<p class="err" style="font-size:13px">${bad} صورة ما انرفعت (ملف خربان أو ما في نت). اكبس «رفع» مرة تانية لتنعاد.</p>` : ''}
+        ${todo.length ? `<button class="btn full" id="biGo" ${running ? 'disabled' : ''}>${ic('upload')} رفع ${todo.length} صورة</button>` : ''}
+        <div class="vprog ${running ? '' : 'hide'}" id="biBar"><i></i></div><p class="mute" id="biTxt" style="text-align:center;font-size:13px;margin:6px 0 0"></p>
+        <div class="bigrid">${show.map(r => { const i = rows.indexOf(r); return `<div class="bicell"><img src="${urlOf(r)}" alt="" loading="lazy"><span>${r.it ? esc(r.it.name) + (keep() && S.cat.get(r.it.id)?.imgV ? ' <small class="mute">· عنده صورة</small>' : '') : `<b style="color:var(--red)">بدها صنف</b><br><small class="ltr">${esc(r.f.name)}</small>`}</span><button class="btn sm line" data-as="${i}">${r.it ? 'تغيير' : 'اختر الصنف'}</button></div>`; }).join('')}</div>
+        ${hidden > 0 ? `<p class="mute" style="text-align:center;font-size:13px">و ${hidden} صورة تانية</p>` : ''}`;
+      q('biGo')?.addEventListener('click', upload);
     };
-    out.onclick = ev => { const b = ev.target.closest('[data-as]'); if (!b) return; const r = rows[Number(b.dataset.as)]; pickItem('اختر صنف هالصورة', it => { if (it) { r.it = it; draw(); } }); };
+    q('biKeep').onchange = () => { if (!running) draw(); };
+    out.onclick = ev => { const b = ev.target.closest('[data-as]'); if (!b || running) return; const r = rows[Number(b.dataset.as)]; pickItem('اختر صنف هالصورة', it => { if (it) { r.it = it; r.dup = false; draw(); } }); };
     async function upload() {
-      const todo = rows.filter(r => r.it && !r.done), bar = out.querySelector('#biBar');
-      out.querySelector('#biGo').disabled = true; bar.classList.remove('hide');
-      let n = 0, pend = [];
-      for (const r of todo) {
+      const todo = todoRows(); if (!todo.length || running) return;
+      running = true; draw();
+      const white = q('biW').checked, bar = q('biBar'), txt = q('biTxt');
+      let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch (x) {}
+      let n = 0, okN = 0, pend = [];
+      // حفظ بالفهرس دفعة ورا دفعة (مش سوا) كرمال ما يضيع شي
+      let chain = Promise.resolve();
+      const flush = () => { if (!pend.length) return chain; const p = pend; pend = []; return (chain = chain.then(() => S.cat.apply(p, [], secWorld))); };
+      const one = async r => {
+        r.err = false;
         try {
-          const img = await squareImage(r.f), ver = await saveItemImage(r.it, img);
-          pend.push({ ...S.cat.get(r.it.id), imgV: ver }); r.done = true;
-        } catch (x) { console.warn(x); }
-        n++; bar.firstElementChild.style.width = Math.round(n / todo.length * 100) + '%';
-        if (pend.length >= 40) { await S.cat.apply(pend, [], secWorld); pend = []; }
-      }
-      if (pend.length) await S.cat.apply(pend, [], secWorld);
-      toast(`تم رفع ${todo.filter(r => r.done).length} صورة`, 'good'); draw(); if (S.tab === 'stock') VIEWS.stock(v, true);
+          let img = null;
+          if (white) { try { img = await whiteJpeg(await fileCanvas(r.f, 2000)); } catch (x) { console.warn(x); } }
+          if (!img) img = await squareImage(r.f);
+          const ver = await saveItemImage(r.it, img);
+          pend.push({ ...S.cat.get(r.it.id), imgV: ver }); r.done = true; okN++;
+          if (r.url) { URL.revokeObjectURL(r.url); r.url = ''; }
+        } catch (x) { console.warn(x); r.err = true; }
+        n++; if (bar) bar.firstElementChild.style.width = Math.round(n / todo.length * 100) + '%';
+        if (txt) txt.textContent = `${n} من ${todo.length}${closed ? '' : ' · خلّي الشاشة مفتوحة'}`;
+        if (pend.length >= 20) await flush();
+      };
+      // 3 صور سوا بلا الخلفية البيضا، وحدة وحدة معها (كرمال ذاكرة التلفون)
+      const par = white ? 1 : 3; let k = 0;
+      await Promise.all(Array.from({ length: par }, async () => { while (k < todo.length) await one(todo[k++]); }));
+      try { await flush(); } catch (x) { toast(errMsg(x), 'bad'); }
+      try { await lock?.release(); } catch (x) {}
+      running = false;
+      toast(`تم رفع ${okN} صورة${okN < todo.length ? ` · ${todo.length - okN} ما انرفعت` : ''}`, okN ? 'good' : 'bad');
+      if (!closed) draw(); if (S.tab === 'stock') VIEWS.stock(v, true);
     }
     draw();
   };
@@ -2287,7 +2430,7 @@ async function quickPhoto(v, opts = {}) {
   const s = sheet(`${sheetHead(opts.queue ? 'صوّر الأصناف الناقصة' : 'التصوير السريع')}
     ${opts.queue ? '<p class="mute" style="margin:-6px 0 8px;font-size:13px">بيطلعلك صنف ورا صنف من اللي ما إلهم صور. حط الصنف جوّا المربع على خلفية فاتحة وصوّر.</p>' : '<ol class="qpsteps"><li id="qp1" class="on">اقرأ باركود الصنف من ورا</li><li id="qp2">اقلب الصنف وصوّر الواجهة</li></ol>'}
     <div class="scanbox big qp"><video playsinline muted></video><i class="scanline" id="qpLine"></i><i class="pframe hide" id="qpFrame"><b></b></i></div>
-    <label class="check sm" style="margin:6px 0 0"><input type="checkbox" id="qpEnh" ${enhanceOn() ? 'checked' : ''}>تفتيح تلقائي للصورة</label>
+    <div class="row" style="gap:14px;flex-wrap:wrap"><label class="check sm" style="margin:6px 0 0"><input type="checkbox" id="qpEnh" ${enhanceOn() ? 'checked' : ''}>تفتيح تلقائي للصورة</label><label class="check sm" style="margin:6px 0 0"><input type="checkbox" id="qpW" ${lsOn(QP_W_KEY) ? 'checked' : ''}>✨ خلفية بيضا</label></div>
     <div class="qpinfo" id="qpInfo"><span class="mute">وجّه الكاميرا على الباركود...</span></div>
     <div class="actions"><button class="btn" id="qpShot" disabled>${ic('camera')} صوّر الواجهة</button>${opts.queue ? `<button class="btn line" id="qpSkip2">تخطّي</button>` : `<button class="btn line" id="qpFind">${ic('search')} اختار بالاسم</button>`}</div>
     <p class="mute" id="qpCount" style="text-align:center;font-size:13px;margin:8px 0 0"></p>`, () => { done = true; stopLoop(); stopCam(st); if (saved && S.tab === 'stock') VIEWS.stock(v, true); });
@@ -2295,6 +2438,7 @@ async function quickPhoto(v, opts = {}) {
   const counts = () => { const all = S.cat.list(), no = all.filter(it => !it.imgV).length; q('qpCount').textContent = `انحفظت ${saved} صورة · ${no} صنف بعد بلا صورة`; };
   const setStep = n => { q('qp1')?.classList.toggle('on', n === 1); q('qp2')?.classList.toggle('on', n === 2); q('qpLine').classList.toggle('hide', n === 2); q('qpFrame').classList.toggle('hide', n !== 2); q('qpShot').disabled = n !== 2; };
   q('qpEnh').onchange = e => { try { localStorage.setItem(ENH_KEY, e.target.checked ? '1' : '0'); } catch (x) {} };
+  q('qpW').onchange = e => lsSet(QP_W_KEY, e.target.checked);
   const choose = it => { cur = it; setStep(2); q('qpInfo').innerHTML = `<b>${esc(it.name)}</b><span class="mute">${esc(secName(it.sec))}${it.barcode ? ' · <span class="ltr">' + esc(it.barcode) + '</span>' : ''}${it.imgV ? ' · عنده صورة، الجديدة رح تبدّلها' : ''}${queue ? ` · ${qi + 1} من ${queue.length}` : ''}</span>`; };
   const nextQ = () => { while (qi < queue.length && S.cat.get(queue[qi].id)?.imgV) qi++; if (qi >= queue.length) { cur = null; setStep(0); q('qpInfo').innerHTML = '<b style="color:var(--ok)">خلصت كل الأصناف الناقصة 👏</b>'; return; } choose(S.cat.get(queue[qi].id) || queue[qi]); };
   const scanAgain = () => { if (queue) { qi++; return nextQ(); } cur = null; setStep(1); q('qpInfo').innerHTML = '<span class="mute">وجّه الكاميرا على باركود الصنف الجاي...</span>'; stopLoop = scanLoop(vid, onCode, () => done || !!cur || busy); };
@@ -2316,7 +2460,10 @@ async function quickPhoto(v, opts = {}) {
       const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
       c.getContext('2d').drawImage(vid, 0, 0);
       if (enhanceOn()) enhance(c);
-      const img = await squareImage(c.toDataURL('image/jpeg', 0.95)), ver = await saveItemImage(cur, img);
+      let img = null;
+      if (q('qpW').checked) { b.innerHTML = '<span class="spin" style="margin:0;width:20px;height:20px"></span> عم بيّض الخلفية'; try { img = await whiteJpeg(c); } catch (x) { console.warn(x); } if (!img) toast('ما قدرت شيل الخلفية، انحفظت الصورة متل ما هي', ''); }
+      if (!img) img = await squareImage(c.toDataURL('image/jpeg', 0.95));
+      const ver = await saveItemImage(cur, img);
       await S.cat.patch(cur.id, { imgV: ver });
       saved++; toast(`انحفظت صورة «${cur.name}»`, 'good'); counts(); scanAgain();
     } catch (x) { toast(errMsg(x), 'bad'); }
@@ -2581,9 +2728,11 @@ function drawRingBar(n) {
 /* ---- أدوات مشتركة ---- */
 const itemSec = it => it.sec || ((S.cat && S.cat.get(it.id)) || {}).sec || '';
 const subsOf = o => o.subs || {};
+// ردّ الزبون عالبديل: من التطبيق، أو اللي سجّله المجهّز بعد ما حكاه عالتلفون (تحديث 24)
+const subAnsOf = o => { const a = { ...(o.subAns || {}) }, s = subsOf(o); for (const k in s) if (s[k] && (s[k].ph === 'ok' || s[k].ph === 'no')) a[k] = s[k].ph; return a; };
 // المجموع بعد البدائل: الصنف الخالص بينشال، والبديل بينحسب إذا وافق الزبون
 function adjustedTotal(o) {
-  const items = o.items || [], subs = subsOf(o), ans = o.subAns || {};
+  const items = o.items || [], subs = subsOf(o), ans = subAnsOf(o);
   let t = Number(o.total) || 0;
   for (const k in subs) {
     const it = items[Number(k)]; if (!it) continue;
@@ -2602,7 +2751,7 @@ function orderTags(o) {
   if (o.slot && o.slot !== 'بأقرب وقت') t.push(`<span class="tag">${esc(o.slot)}</span>`);
   if (/تحويل/.test(o.payment || '')) t.push(o.paidOk ? '<span class="tag ok">التحويل وصل</span>' : o.paidClaim ? '<span class="tag warn">إيصال تحويل · تأكّد</span>' : '<span class="tag">تحويل</span>');
   if (o.issue) t.push('<span class="tag red">بلاغ مشكلة</span>');
-  const subs = subsOf(o), ans = o.subAns || {}, pend = Object.keys(subs).filter(k => !subs[k].none && !ans[k]).length;
+  const subs = subsOf(o), ans = subAnsOf(o), pend = Object.keys(subs).filter(k => !subs[k].none && !ans[k]).length;
   if (pend) t.push('<span class="tag warn">بديل بانتظار الزبون</span>');
   else if (Object.keys(ans).length) t.push('<span class="tag ok">الزبون ردّ عالبديل</span>');
   if (o.usePts) t.push(`<span class="tag gold">نقاط ${num(o.usePts)}</span>`);
@@ -2629,7 +2778,7 @@ function pickList(o) {
   const mayAct = o.claimedBy === S.user.uid || can('orders');
   const s = sheet(`<div id="pkW"></div>`);
   const draw = () => {
-    const cur = (S.fresh || []).find(x => x.id === o.id) || o, subs = subsOf(cur), ans = cur.subAns || {};
+    const cur = (S.fresh || []).find(x => x.id === o.id) || o, subs = subsOf(cur), ans = subAnsOf(cur);
     Object.keys(cur.prepDone || {}).forEach(k => { if (cur.prepDone[k]) done[k] = true; });
     const n = items.length, d = items.filter(it => done[it.i]).length;
     let lastSec = null;
@@ -2642,8 +2791,9 @@ function pickList(o) {
         const head = it.sec !== lastSec ? `<p class="pksec">${esc(WORLDS[it.w || secWorld(it.sec)] || '')} · ${esc(secName(it.sec))}</p>` : ''; lastSec = it.sec;
         const sb = subs[it.i];
         return `${head}<div class="pkrow ${done[it.i] ? 'done' : ''} ${sb ? 'sub' : ''}"><label><input type="checkbox" data-pk="${it.i}" ${done[it.i] ? 'checked' : ''}><span><b>${esc(it.name)}</b><small>${esc(qtyText(it.qty, it.unit))}${optX(it) ? ` · <b class="opt">${esc(optX(it))}</b>` : ''}</small>
-          ${sb ? `<small class="sbs">${sb.none ? 'خالص · انشال من الطلب' : `البديل: ${esc(sb.name)} ${esc(qtyText(sb.qty, sb.unit))} · ${ans[it.i] === 'ok' ? '✓ وافق' : ans[it.i] === 'no' ? '✗ ما بدو بديل' : 'بانتظار الزبون'}`}</small>` : ''}</span></label>
-          ${mayAct && ['awaiting', 'preparing'].includes(cur.status) && !sb ? `<button class="btn sm line" data-miss="${it.i}">خالص؟</button>` : ''}</div>`;
+          ${sb ? `<small class="sbs">${sb.none ? 'خالص · انشال من الطلب' : `البديل: ${esc(sb.name)} ${esc(qtyText(sb.qty, sb.unit))} · ${ans[it.i] === 'ok' ? (sb.ph === 'ok' ? (sb.pf ? '✓ معتمد (الزبون اختار «بدّلوه»)' : '✓ وافق عالتلفون') : '✓ وافق') : ans[it.i] === 'no' ? '✗ ما بدو بديل' : 'بانتظار الزبون'}`}</small>` : ''}</span></label>
+          ${mayAct && ['awaiting', 'preparing'].includes(cur.status) && !sb ? `<button class="btn sm line" data-miss="${it.i}">خالص؟ بدّله</button>` : ''}</div>
+          ${mayAct && ['awaiting', 'preparing'].includes(cur.status) && sb && !sb.none && !ans[it.i] ? `<div class="pkph"><span>حكيت الزبون عالتلفون؟</span><a class="btn sm line" href="tel:${esc(cur.phone || '')}">${ic('phone')} اتصل</a><button class="btn sm" data-ph="ok" data-i="${it.i}">وافق</button><button class="btn sm line" data-ph="no" data-i="${it.i}">رفض</button></div>` : ''}`;
       }).join('')}</div>
       <div class="actions">${mayAct && ['awaiting', 'preparing'].includes(cur.status) ? `<button class="btn" id="pkPhoto">${ic('camera')} صوّر الطلب للزبون</button>` : ''}<button class="btn line" id="pkShare">${ic('share')} مشاركة القائمة</button></div>`;
   };
@@ -2651,6 +2801,7 @@ function pickList(o) {
   s.el.addEventListener('change', e => { const c = e.target.closest('[data-pk]'); if (!c) return; done[c.dataset.pk] = c.checked; if (!c.checked) delete done[c.dataset.pk]; try { localStorage.setItem(key, JSON.stringify(done)); } catch (x) {} draw(); });
   s.el.addEventListener('click', e => {
     const m = e.target.closest('[data-miss]'); if (m) { const it = (o.items || [])[Number(m.dataset.miss)]; missingItem(o, Number(m.dataset.miss), it, draw); return; }
+    const ph = e.target.closest('[data-ph]'); if (ph) { phoneAnswer(o, Number(ph.dataset.i), ph.dataset.ph, draw, ph); return; }
     if (e.target.closest('#pkPhoto')) photoOrder(o);
     if (e.target.closest('#pkList')) freshChat(o);
     if (e.target.closest('#pkShare')) shareText(`قائمة تجهيز طلب #${o.code}\n${items.map(it => `${done[it.i] ? '✓' : '☐'} ${it.name} · ${qtyText(it.qty, it.unit)}${it.opt ? ' · ' + it.opt : ''}`).join('\n')}`);
@@ -2665,15 +2816,28 @@ function missingItem(o, idx, it, after) {
     try {
       const cur = (S.fresh || []).find(y => y.id === o.id) || o;
       await updateDoc(doc(db, 'freshOrders', o.id), { subs: { ...subsOf(cur), [idx]: x }, subsAt: serverTimestamp(), updatedAt: serverTimestamp() });
-      pushNotify('order', o.id); toast(x.none ? 'انشال الصنف من الطلب' : 'انبعت البديل للزبون', 'good'); after && setTimeout(after, 300);
+      pushNotify('order', o.id); toast(x.none ? 'انشال الصنف من الطلب' : x.ph === 'ok' ? 'تبدّل الصنف بالطلب ✓' : 'انبعت البديل للزبون', 'good'); after && setTimeout(after, 300);
     } catch (e) { toast(errMsg(e), 'bad'); }
   };
   s.el.querySelector('#msNone').onclick = () => { s.close(); saveSub({ none: true, name: '' }); };
   s.el.querySelector('#msSub').onclick = () => { s.close(); pickItem('اختار البديل', async p => {
     if (!p) return;
-    const q = sheet(`${sheetHead('كمية البديل')}<p><b>${esc(p.name)}</b> · ${esc(num(priceOf(p)))} / ${esc(p.unit)}</p><form id="fSq"><label class="f"><span>الكمية (${esc(p.unit)})</span><input class="in ltr" name="q" inputmode="decimal" value="${esc(num((it && it.qty) || 1))}"></label><button class="btn full">${ic('send')} ابعت للزبون</button></form>`);
-    q.el.querySelector('#fSq').onsubmit = ev => { ev.preventDefault(); const qty = parseAmount(q.el.querySelector('[name=q]').value); if (!(qty > 0)) return toast('اكتب الكمية', 'bad'); q.close(); saveSub({ id: p.id, name: p.name, unit: p.unit, qty, price: priceOf(p) }); };
+    const pref = subPrefKey(o) === 's' ? '<div class="note-box" style="margin-bottom:10px">' + ic('info') + '<span>الزبون اختار «بدّلوه بشي مشابه»، فيك تعتمد البديل مباشرة.</span></div>' : '';
+    const q = sheet(`${sheetHead('كمية البديل')}<p><b>${esc(p.name)}</b> · ${esc(num(priceOf(p)))} / ${esc(p.unit)}</p>${pref}<form id="fSq"><label class="f"><span>الكمية (${esc(p.unit)})</span><input class="in ltr" name="q" inputmode="decimal" value="${esc(num((it && it.qty) || 1))}"></label>
+      <button class="btn full" name="go" value="ok">${ic('check')} ${subPrefKey(o) === 's' ? 'اعتمد البديل' : 'الزبون وافق (حكيته عالتلفون)'}</button><button class="btn line full" name="go" value="ask" style="margin-top:8px">${ic('send')} ابعت للزبون يوافق من التطبيق</button>
+      <a class="btn line full" href="tel:${esc(o.phone || '')}" style="margin-top:8px">${ic('phone')} اتصل بالزبون</a></form>`);
+    q.el.querySelector('#fSq').onsubmit = ev => { ev.preventDefault(); const qty = parseAmount(q.el.querySelector('[name=q]').value); if (!(qty > 0)) return toast('اكتب الكمية', 'bad'); const ok = (ev.submitter || {}).value === 'ok'; q.close(); saveSub({ id: p.id, name: p.name, unit: p.unit, qty, price: priceOf(p), ...(ok ? { ph: 'ok', ...(subPrefKey(o) === 's' ? { pf: 1 } : {}) } : {}) }); };
   }); };
+}
+
+// المجهّز حكى الزبون عالتلفون: منسجّل ردّه عالبديل بدل ما نستنّى التطبيق
+async function phoneAnswer(o, idx, v, after, btn) {
+  const cur = (S.fresh || []).find(y => y.id === o.id) || o, subs = subsOf(cur), sb = subs[idx]; if (!sb) return;
+  if (btn) btn.disabled = true;
+  try {
+    await updateDoc(doc(db, 'freshOrders', o.id), { subs: { ...subs, [idx]: { ...sb, ph: v } }, subsAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    pushNotify('order', o.id); toast(v === 'ok' ? 'تبدّل الصنف بالطلب ✓' : 'انشال الصنف من الطلب', 'good'); after && setTimeout(after, 300);
+  } catch (e) { toast(errMsg(e), 'bad'); if (btn) btn.disabled = false; }
 }
 
 /* ---- صورة الطلب الحقيقي قبل ما يطلع ---- */
@@ -2867,7 +3031,7 @@ function audit(action, target, detail) {
 async function statsOnDone(freshId) {
   try {
     const os = await getDoc(doc(db, 'freshOrders', freshId)); if (!os.exists()) return;
-    const o = os.data(), subs = o.subs || {}, ans = o.subAns || {}, items = {};
+    const o = os.data(), subs = o.subs || {}, ans = subAnsOf(o), items = {};
     (o.items || []).forEach((it, i) => {
       if (String(it.id || '')[0] === '_') return;
       const sb = subs[i]; if (sb && (sb.none || ans[i] !== 'ok')) return;
@@ -2884,7 +3048,7 @@ async function statsOnDone(freshId) {
 async function applyStock(o) {
   if (!S.cat) startCatalog();
   await S.cat.ensureAll();
-  const subs = o.subs || {}, ans = o.subAns || {}, rows = [];
+  const subs = o.subs || {}, ans = subAnsOf(o), rows = [];
   (o.items || []).forEach((it, i) => {
     const sb = subs[i]; if (sb && (sb.none || ans[i] !== 'ok')) return;
     const cur = S.cat.get(sb ? sb.id : it.id); if (!cur || cur.qty == null) return;
@@ -2992,7 +3156,7 @@ function syncDrivers(users) {
 
 /* ---- 84 طباعة فاتورة حرارية 80 ملم ---- */
 function printOrder(o) {
-  const subs = o.subs || {}, ans = o.subAns || {}, fee = Number(o.deliveryFee) || 0, off = (o.coupon && o.coupon.off) || 0;
+  const subs = o.subs || {}, ans = subAnsOf(o), fee = Number(o.deliveryFee) || 0, off = (o.coupon && o.coupon.off) || 0;
   const rows = (o.items || []).map((it, i) => subs[i] ? (subs[i].none || ans[i] !== 'ok' ? '' : `<tr><td>${esc(subs[i].name)}</td><td>${esc(num(subs[i].qty))}</td><td>${esc(num(subs[i].qty * subs[i].price))}</td></tr>`) : `<tr><td>${esc(it.name)}${optX(it) ? '<br><small>' + esc(optX(it)) + '</small>' : ''}</td><td>${esc(num(it.qty))}</td><td>${esc(num(it.total))}</td></tr>`).join('');
   const w = window.open('', '_blank'); if (!w) return toast('اسمح بالنوافذ المنبثقة للطباعة', 'bad');
   w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>#${esc(o.code)}</title><style>@page{size:80mm auto;margin:3mm}body{width:74mm;margin:0;font-family:Tahoma,Arial,sans-serif;font-size:12px;color:#000}h1{font-size:16px;text-align:center;margin:4px 0}p{margin:2px 0}table{width:100%;border-collapse:collapse}td{padding:3px 0;border-bottom:1px dashed #999;vertical-align:top}td:nth-child(2),td:nth-child(3){text-align:left;white-space:nowrap;padding-right:4px}.t td{border:0;font-weight:bold}.c{text-align:center}</style></head><body>
@@ -3199,7 +3363,8 @@ const siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '')
 const optX = it => [it.opt, it.amt ? 'بـ ' + num(it.amt) + ' د.ع' : '', it.nt ? '✎ ' + it.nt : ''].filter(Boolean).join(' · ');
 // شو بدّو الزبون إذا صنف خلص (بيختاره وقت الطلب)
 const SUBP_TXT = { s: 'إذا صنف خلص: بدّلوه بشي مشابه', c: 'إذا صنف خلص: اتصلوا بالزبون أول', r: 'إذا صنف خلص: شيلوه من الطلب' };
-const subPrefOf = o => { const k = ((o.items || [])[0] || {}).sb; return SUBP_TXT[k] || ''; };
+const subPrefKey = o => ((o.items || [])[0] || {}).sb || '';
+const subPrefOf = o => SUBP_TXT[subPrefKey(o)] || '';
 async function qrSvg(text, cell = 6) {
   if (!window.qrcode) await loadScript('qr.js');
   const q = window.qrcode(0, 'M'); q.addData(text); q.make();
@@ -3406,7 +3571,7 @@ VIEWS.screen = async (v) => {
   const secs = secsOf(S.catalog || catalogOf()), pick = new Set((localStorage.getItem(SCR_KEY) || 'meat').split(',').filter(Boolean));
   document.body.classList.add('scrmode');
   try { if (navigator.wakeLock && !scrWake) scrWake = await navigator.wakeLock.request('screen'); } catch (e) {}
-  const lines = o => (o.items || []).map((it, i) => ({ it, i })).filter(({ it, i }) => pick.has(it.sec) && !((o.subs || {})[i] && (o.subs[i].none || (o.subAns || {})[i] === 'no')));
+  const lines = o => (o.items || []).map((it, i) => ({ it, i })).filter(({ it, i }) => pick.has(it.sec) && !((o.subs || {})[i] && (o.subs[i].none || subAnsOf(o)[i] === 'no')));
   const draw = () => {
     if (S.tab !== 'screen') return;
     const rows = (S.fresh || []).filter(o => ['new', 'awaiting', 'preparing'].includes(o.status) && lines(o).length)
